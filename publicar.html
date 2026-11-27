@@ -11,7 +11,7 @@
 <title>Publicar WOD</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Saira:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Saira+Condensed:wght@500;600;700;800&family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=20261120b">
+<link rel="stylesheet" href="estilos.css?v=20261127">
 <style>
   body { min-height: 100dvh; display: flex; justify-content: center; padding: 24px 16px 48px; }
   main { width: 100%; max-width: 640px; }
@@ -79,8 +79,9 @@
   .form-ent input { flex: 1; min-width: 0; background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 11px; font-size: 15px; color: var(--texto); }
   .form-ent button { background: var(--lila); color: #1f2125; border: 0; border-radius: 10px; padding: 0 16px; font-weight: 700; }
   .elige-fuerza[hidden] { display: none; }
+  #wFuerza[hidden], label[for="wFuerza"][hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="olympo-ds.css?v=20261120b">
+<link rel="stylesheet" href="olympo-ds.css?v=20261127">
 </head>
 <body>
 <main>
@@ -161,13 +162,13 @@
 
 <script type="module">
 import { doc, onSnapshot, setDoc, updateDoc, deleteDoc, collection, query, where, getDoc, writeBatch, increment } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { db, hoy, TIPOS, CLASES, GRUPOS, textoGrupo, catDe, categoriasDe, sinPodio, idWod, claseInicial, recordarClase, ponerColorClase, crearPestanas, claseDe, calcularPuntos, idCierre, formatearValor, PUNTOS, fmtPuntos, leerValor, escribirValor, idRegistro, persona, campoMes, camposPeso, opcionesEjercicios, formatoEjercicio, detectarEjerciciosEmom, etiquetaFuerza } from "./comun.js?v=20261120b";
-import { editorEmom } from "./emom-editor.js?v=20261120b";
-import { montarMenu, plegable, escucharRol } from "./menu.js?v=20261120b";
+import { db, hoy, TIPOS, CLASES, GRUPOS, textoGrupo, catDe, categoriasDe, sinPodio, idWod, claseInicial, recordarClase, ponerColorClase, crearPestanas, claseDe, calcularPuntos, idCierre, formatearValor, PUNTOS, fmtPuntos, leerValor, escribirValor, idRegistro, persona, campoMes, camposPeso, opcionesEjercicios, formatoEjercicio, detectarEjerciciosEmom, etiquetaFuerza, conFuerza } from "./comun.js?v=20261127";
+import { editorEmom } from "./emom-editor.js?v=20261127";
+import { montarMenu, plegable, escucharRol } from "./menu.js?v=20261127";
 const menu = montarMenu({ actual: "publicar", cuenta: false });
 plegable(document.getElementById("cierre"), document.getElementById("cierreTitulo"), "publicar-resultados", { abierto: true });
-import { escucharCuenta, montarAcceso, salir, guardarCorreccion } from "./cuenta.js?v=20261120b";
-import { NOMBRE_BOX } from "./config.js?v=20261120b";
+import { escucharCuenta, montarAcceso, salir, guardarCorreccion } from "./cuenta.js?v=20261127";
+import { NOMBRE_BOX } from "./config.js?v=20261127";
 
 const $ = (id) => document.getElementById(id);
 // EMOM: rondas y ejercicios de cada ronda (chicos / chicas), detectados al escribir el WOD
@@ -247,7 +248,7 @@ function pintarResumen() {
     const fila = document.createElement("div"); fila.className = "fila-resumen";
     const b = document.createElement("b"); b.textContent = c.nombre; b.style.color = c.color;
     const s = document.createElement("span");
-    s.textContent = c.proximamente ? "Próximamente" : w ? `✓ Publicado · ${TIPOS[w.tipo]?.etiqueta || ""}${w.nombre && !w.nombre.endsWith(" del día") ? " · " + w.nombre : ""}` : "Sin publicar";
+    s.textContent = w ? `✓ Publicado${c.proximamente ? " · solo pizarra" : ""}` + (c.proximamente ? "" : ` · ${TIPOS[w.tipo]?.etiqueta || ""}${w.nombre && !w.nombre.endsWith(" del día") ? " · " + w.nombre : ""}`) : c.proximamente ? "Solo pizarra" : w ? `✓ Publicado · ${TIPOS[w.tipo]?.etiqueta || ""}${w.nombre && !w.nombre.endsWith(" del día") ? " · " + w.nombre : ""}` : "Sin publicar";
     fila.append(b, s);
     cont.append(fila);
   }
@@ -271,15 +272,19 @@ function rellenar() {
 
 // En el WOD es "Fuerza / Halterofilia"; en Funcional, solo "Fuerza"
 function ponerEtiquetaFuerza() {
-  $("cajaTituloFuerza").hidden = clase === "funcional";
+  $("cajaTituloFuerza").hidden = clase === "funcional" || !conFuerza(clase);
+  // Hyrox: sin parte de fuerza (solo warm up y WOD)
+  $("wFuerza").hidden = !conFuerza(clase); document.querySelector('label[for="wFuerza"]').hidden = !conFuerza(clase);
   document.querySelectorAll(".etiqueta-fuerza").forEach((e) => (e.textContent = etiquetaFuerza(clase, $("wTituloFuerza").value)));
 }
 $("wTituloFuerza").addEventListener("change", () => { editado = true; ponerEtiquetaFuerza(); });
 for (const id of ["wNombre", "wTipo", "wDesc", "wCalent", "wFuerza"]) $(id).addEventListener("input", () => { editado = true; $("msg").textContent = ""; });
 
+// Si hay cambios sin publicar, se pregunta antes de cambiar de clase (si no, se perderían)
+const confirmarCambio = () => confirm(`Tienes cambios sin publicar en ${CLASES[clase].nombre}. ¿Cambiar de clase y perderlos?`);
 function cambiarClase(nueva) {
   if (editado && !confirmarCambio()) {
-    crearPestanas($("pestanas"), clase, cambiarClase);  // vuelve a marcar la pestaña actual
+    crearPestanas($("pestanas"), clase, cambiarClase, { conPizarras: true });  // vuelve a marcar la pestaña actual
     return;
   }
   clase = nueva;
@@ -443,7 +448,7 @@ $("formWod").addEventListener("submit", async (e) => {
   $("guardar").disabled = true;
   try {
     const calentamiento = $("wCalent").value.replace(/\r/g, "").trim().toUpperCase().slice(0, 600);
-    const fuerza = $("wFuerza").value.replace(/\r/g, "").trim().toUpperCase().slice(0, 600);
+    const fuerza = conFuerza(clase) ? $("wFuerza").value.replace(/\r/g, "").trim().toUpperCase().slice(0, 600) : "";
     await setDoc(doc(db, "wods", idWod(clase)), { nombre, tipo: tipoW, descripcion, ...(calentamiento ? { calentamiento } : {}), ...(fuerza ? { fuerza } : {}), ...(clase !== "funcional" && $("wTituloFuerza").value === "Halterofilia" ? { tituloFuerza: "Halterofilia" } : {}), ...extraEmom });
     editado = false;
     $("msg").className = "msg ok";
@@ -457,7 +462,7 @@ $("formWod").addEventListener("submit", async (e) => {
   }
 });
 
-crearPestanas($("pestanas"), clase, cambiarClase);
+crearPestanas($("pestanas"), clase, cambiarClase, { conPizarras: true });
 cambiarClase(clase);
 
 // A medianoche recarga para empezar el día nuevo

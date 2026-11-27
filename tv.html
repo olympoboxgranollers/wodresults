@@ -11,7 +11,7 @@
 <title>TV · Ranking WOD</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Saira:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800;1,900&family=Saira+Condensed:wght@500;600;700;800&family=Hanken+Grotesk:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="estilos.css?v=20261120b">
+<link rel="stylesheet" href="estilos.css?v=20261127">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
   body { height: 100vh; overflow: hidden; padding: 2.5vw 2.5vw 4.2vw; display: grid; grid-template-columns: 1fr 35vw; grid-template-rows: auto 1fr; gap: 2vw; }
@@ -155,7 +155,7 @@
   .estado-tv.ok { color: #3ddc84; }
   .estado-tv.mal { color: #ff8a80; opacity: .9; }
 </style>
-<link rel="stylesheet" href="olympo-ds.css?v=20261120b">
+<link rel="stylesheet" href="olympo-ds.css?v=20261127">
 </head>
 <body>
 <header>
@@ -194,11 +194,11 @@
 
 <script type="module">
 import { doc, onSnapshot, setDoc, updateDoc, serverTimestamp, collection, query, where, getDocs, deleteDoc, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { db, hoy, TIPOS, formatearValor, ordenar, posiciones, crearEmoji, lideres, mensajesDeLider, aviso, textoPesos, detallePesos, grupoDe, textoGrupo, tipoSinPodio, CLASES, idWod, claseDe, claseInicial, recordarClase, ponerColorClase, crearPestanas, titulo, persona, huellaRed, sincronizarReloj, ahoraReal } from "./comun.js?v=20261120b";
-import { NOMBRE_BOX } from "./config.js?v=20261120b";
-import { escucharCuenta, auth } from "./cuenta.js?v=20261120b";
+import { db, hoy, TIPOS, formatearValor, ordenar, posiciones, crearEmoji, lideres, mensajesDeLider, aviso, textoPesos, detallePesos, grupoDe, textoGrupo, tipoSinPodio, CLASES, idWod, claseDe, claseInicial, recordarClase, ponerColorClase, crearPestanas, titulo, persona, huellaRed, sincronizarReloj, ahoraReal, clasesRanking } from "./comun.js?v=20261127";
+import { NOMBRE_BOX } from "./config.js?v=20261127";
+import { escucharCuenta, auth } from "./cuenta.js?v=20261127";
 import { onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { montarMenu, abrirEditor , escucharRol } from "./menu.js?v=20261120b";
+import { montarMenu, abrirEditor , escucharRol } from "./menu.js?v=20261127";
 
 const $ = (id) => document.getElementById(id);
 $("box").textContent = "Olympo Results Ranking";  // cabecera de la TV
@@ -384,7 +384,7 @@ function escucharWodDe(c) {
   dejarWods[c] = onSnapshot(doc(db, "wods", idWod(c)), (snap) => {
     wodsCache[c] = snap.exists() ? snap.data() : null; wodsCargados.add(c);
     if (c === clase) aplicarWod();
-    if ($("rotarBarra")) $("rotarBarra").hidden = Object.keys(CLASES).filter((x) => wodsCache[x] || todos.some((r) => claseDe(r) === x)).length < 2;
+    if ($("rotarBarra")) $("rotarBarra").hidden = clasesRanking().filter((x) => wodsCache[x] || todos.some((r) => claseDe(r) === x)).length < 2;
   }, () => { dejarWods[c] = null; setTimeout(() => escucharWodDe(c), 5000); });
 }
 function escucharWod() { if (wodsCargados.has(clase)) aplicarWod(); }
@@ -412,7 +412,7 @@ function escucharResultados() {
     pintar();
     estadoTV(true, null, snap);
     // Si la clase que se ve no tiene nada hoy y otra sí, se pasa a esa al momento
-    const activas = Object.keys(CLASES).filter((c) => wodsCache[c] || todos.some((r) => claseDe(r) === c));
+    const activas = clasesRanking().filter((c) => wodsCache[c] || todos.some((r) => claseDe(r) === c));
     if (activas.length && !activas.includes(clase) && typeof elegirClase === "function") elegirClase(activas[0]);
   }, (e) => {
     console.warn("Escucha de resultados cortada, reconectando…", e?.code);
@@ -454,7 +454,7 @@ function reiniciarBarra() {
   b.classList.remove("anda"); void b.offsetWidth; b.classList.add("anda");
 }
 function siguienteClase() {
-  const activas = Object.keys(CLASES).filter((c) => wodsCache[c] || todos.some((r) => claseDe(r) === c));
+  const activas = clasesRanking().filter((c) => wodsCache[c] || todos.some((r) => claseDe(r) === c));
   $("rotarBarra").hidden = activas.length < 2;
   if (activas.length < 2) { if (activas.length === 1 && activas[0] !== clase) elegirClase(activas[0]); return; }
   const i = activas.indexOf(clase);
@@ -463,7 +463,7 @@ function siguienteClase() {
 function elegirClase(c, auto = false) {
   if (c !== clase) { cambiarClase(c); crearPestanas($("pestanas"), clase, elegirClase); }
   clearInterval(rotacion); rotacion = setInterval(siguienteClase, ROTAR_MS);
-  $("rotarBarra").hidden = Object.keys(CLASES).filter((x) => wodsCache[x] || todos.some((r) => claseDe(r) === x)).length < 2;
+  $("rotarBarra").hidden = clasesRanking().filter((x) => wodsCache[x] || todos.some((r) => claseDe(r) === x)).length < 2;
   reiniciarBarra();
 }
 elegirClase(clase);

@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, doc as docRef, getDoc as leerDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig, ZONA_HORARIA } from "./config.js?v=20261120b";
+import { firebaseConfig, ZONA_HORARIA } from "./config.js?v=20261127";
 
 export const app = initializeApp(firebaseConfig);
 
@@ -105,11 +105,17 @@ export async function sincronizarReloj() {
 // soloOpen: en esa clase no hay RX ni Scaled, todos los resultados son Open
 export const CLASES = {
   wod:            { nombre: "WOD",            color: "#E0369A" },                  // magenta de marca
-  hyrox:          { nombre: "Hyrox",          color: "#f2d03b", proximamente: true }, // amarillo
+  hyrox:          { nombre: "Hyrox",          color: "#f2d03b", proximamente: true, sinFuerza: true }, // amarillo (pizarra: warm up y WOD)
   funcional:      { nombre: "Funcional",      color: "#33d1e0" },                  // azul cian
-  crossbeginners: { nombre: "Crossbeginners", color: "#ff8a3d", soloOpen: true, sinPodio: true }   // naranja
+  crossbeginners: { nombre: "Crossbeginners", color: "#ff8a3d", soloOpen: true, sinPodio: true },  // naranja
+  // Masters: solo pizarra (warm up, fuerza y WOD en la TV); no tiene ranking ni se registran resultados
+  masters:        { nombre: "Masters",        color: "#3ddc84", soloPizarra: true }   // verde
 };
-export const claseAbierta = (c) => !!CLASES[c] && !CLASES[c].proximamente;
+// Clases con ranking (las que se pueden elegir para registrar y ver resultados)
+export const claseAbierta = (c) => !!CLASES[c] && !CLASES[c].proximamente && !CLASES[c].soloPizarra;
+// Clases sin parte de fuerza (Hyrox: solo warm up y WOD)
+export const conFuerza = (c) => !CLASES[c]?.sinFuerza;
+export const clasesRanking = () => Object.keys(CLASES).filter(claseAbierta);
 // Nombre de la parte de fuerza: en Funcional solo "Fuerza"; en el resto "Fuerza / Halterofilia"
 export const etiquetaFuerza = (c, elegido) => (c === "funcional" ? "Fuerza" : elegido === "Halterofilia" ? "Halterofilia" : "Fuerza");
 export const soloOpen = (c) => !!CLASES[c]?.soloOpen;
@@ -139,15 +145,17 @@ export function ponerColorClase(clase) {
 }
 
 // Crea los botones de pestañas de clase dentro de un contenedor
-export function crearPestanas(contenedor, actual, alCambiar) {
+// conPizarras: también las clases que solo tienen pizarra (Masters), para publicar su WOD
+export function crearPestanas(contenedor, actual, alCambiar, { conPizarras = false } = {}) {
   contenedor.replaceChildren();
   for (const [clave, c] of Object.entries(CLASES)) {
+    if (c.soloPizarra && !conPizarras) continue;
     const b = document.createElement("button");
     b.type = "button"; b.dataset.v = clave; b.textContent = c.nombre;
     b.style.setProperty("--c", c.color);
     b.setAttribute("aria-pressed", clave === actual);
     // Clase que aún no está abierta: bloqueada, con el globo "Próximamente"
-    if (c.proximamente) {
+    if (c.proximamente && !conPizarras) {
       b.classList.add("proximamente"); b.setAttribute("aria-disabled", "true"); b.setAttribute("aria-pressed", "false");
       b.title = `${c.nombre}: próximamente`;
       b.append(Object.assign(document.createElement("span"), { className: "globo-pronto", textContent: "Próximamente" }));
@@ -542,7 +550,7 @@ export function imagenMedalla(id) {
   img.addEventListener("error", () => {
     intento++;
     if (intento === 1) img.src = `medallas/${id}.webp?v=${VERSION_MEDALLAS}`;
-    else if (intento === 2) import("./medallas-datos.js?v=20261120b").then((m) => { if (m.MEDALLAS_DATOS[id]) img.src = m.MEDALLAS_DATOS[id]; }).catch(() => {});
+    else if (intento === 2) import("./medallas-datos.js?v=20261127").then((m) => { if (m.MEDALLAS_DATOS[id]) img.src = m.MEDALLAS_DATOS[id]; }).catch(() => {});
   });
   // El brillo que recorre la medalla usa su misma silueta
   img.addEventListener("load", () => img.parentElement?.style.setProperty("--silueta", `url("${img.currentSrc || img.src}")`));

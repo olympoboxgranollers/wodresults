@@ -4,7 +4,7 @@
 // cerrado, calcula el podio de cada clase y categoría y suma los puntos. Cada día y clase se cierra
 // una sola vez (si otro aparato ya lo ha hecho, las reglas de Firebase rechazan el segundo intento).
 import { collection, query, where, getDocs, getDoc, doc, writeBatch, increment, serverTimestamp, deleteDoc, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { db, hoy, claseDe, calcularPuntos, idCierre, idRegistro, formatearValor, CLASES, PUNTOS, umbralLogro, copiaInsignia, campoMes, textoGrupo } from "./comun.js?v=20261120b";
+import { db, hoy, ayer, claseDe, calcularPuntos, idCierre, idRegistro, formatearValor, CLASES, PUNTOS, umbralLogro, copiaInsignia, campoMes, textoGrupo } from "./comun.js?v=20261127";
 
 let enMarcha = false;
 export async function cerrarDiasPendientes() {
@@ -60,11 +60,13 @@ export async function cerrarDiasPendientes() {
 
 // Borra los resultados y WODs de días anteriores, pero SOLO de los días y clases que ya están cerrados
 // (con los puntos repartidos). Así nunca se borra nada antes de dar los puntos del podio.
+// Los de AYER se guardan un día más: hacen falta para la "Última oportunidad" (registrar el resultado
+// de ayer). Antes se borraban a las 00:00 y por eso a nadie le salía el aviso.
 export async function limpiarDiasCerrados() {
   try {
     const cerrado = {};
     const estaCerrado = async (id) => (cerrado[id] ??= (await getDoc(doc(db, "cierres", id))).exists());
-    const viejos = await getDocs(query(collection(db, "resultados"), where("fecha", "<", hoy())));
+    const viejos = await getDocs(query(collection(db, "resultados"), where("fecha", "<", ayer())));
     const pendientes = new Set();
     for (const d of viejos.docs) {
       const r = d.data();
@@ -72,7 +74,7 @@ export async function limpiarDiasCerrados() {
       if (!r.uid || await estaCerrado(id)) await deleteDoc(d.ref).catch(() => {});
       else pendientes.add(id);
     }
-    const wods = await getDocs(query(collection(db, "wods"), where(documentId(), "<", hoy())));
+    const wods = await getDocs(query(collection(db, "wods"), where(documentId(), "<", ayer())));
     for (const d of wods.docs) if (!pendientes.has(d.id)) await deleteDoc(d.ref).catch(() => {});
     // Chat del ranking: se borran los mensajes de los días anteriores (últimas 2 semanas)
     for (let i = 1; i <= 14; i++) {
