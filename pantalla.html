@@ -79,17 +79,6 @@
   aside { min-height: 0; }
   .descripcion { flex: 1 1 auto; font-size: 2.6vw; padding: 1.2vw 1.4vw; line-height: 1.35; }
   .descripcion b { font-size: 1.2vw; }
-  dialog textarea { text-transform: uppercase;  width: 100%; background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 12px; font: inherit; font-size: 15px; color: inherit; resize: vertical; line-height: 1.4; }
-  .ajustes { background: color-mix(in srgb, var(--malva) 14%, transparent); border: 1px solid color-mix(in srgb, var(--malva) 55%, transparent); color: var(--malva); border-radius: 999px; padding: .45vw 1.2vw; font-size: 1vw; font-weight: 600; cursor: pointer; font-family: inherit; }
-  .ajustes:hover, .ajustes:focus-visible { background: color-mix(in srgb, var(--malva) 26%, transparent); }
-  dialog { margin: auto; background: var(--panel); color: var(--texto); border: 1px solid var(--borde); border-radius: 16px; padding: 28px; width: min(440px, 92vw); }
-  dialog::backdrop { background: rgba(0,0,0,.7); }
-  dialog h3 { font-family: "Oswald", sans-serif; text-transform: uppercase; font-size: 24px; margin-bottom: 16px; }
-  dialog label { display: block; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--suave); margin: 14px 0 6px; letter-spacing: .02em; }
-  dialog input, dialog select { width: 100%; background: var(--fondo); border: 1px solid var(--borde); border-radius: 10px; padding: 12px; font-size: 16px; }
-  dialog .botones { display: flex; gap: 10px; margin-top: 22px; }
-  dialog .botones button { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--borde); background: none; color: var(--texto); }
-  dialog .botones .principal { background: var(--acento); color: var(--acento-texto); border-color: var(--acento); font-weight: 800; }
   @media (max-width: 800px) {
     body { height: auto; overflow: auto; grid-template-columns: 1fr; padding: 16px; }
     header h1 { font-size: 34px; } header .marca { font-size: 24px; } header .meta { font-size: 13px; } .ajustes { font-size: 13px; padding: 6px 12px; } header .meta strong { font-size: 18px; }
@@ -161,6 +150,9 @@
   body.modo-pizarra #pestanas button[aria-pressed="true"]::before { background: var(--c); }
   .pizarra { grid-column: 1 / -1; min-height: 0; display: flex; flex-direction: column; gap: 1vw; --pz: var(--malva); }
   .pizarra[hidden] { display: none; }
+  .imagen-dia { grid-column: 1 / -1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .imagen-dia[hidden] { display: none; }
+  .imagen-dia img { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; border-radius: 1vw; }
   .pz-cab { display: flex; align-items: center; gap: 1vw; }
   .pz-clase { font-family: "Saira", sans-serif; font-weight: 800; font-size: 1.4vw; letter-spacing: .14em; text-transform: uppercase; color: var(--pz); }
   .pz-tipo { font-size: 1.2vw; color: var(--suave); padding: .2vw .8vw; border: 1px solid var(--borde); border-radius: 999px; }
@@ -199,62 +191,50 @@
   .estado-tv { font-size: 1vw; opacity: .55; margin-right: .6vw; white-space: nowrap; }
   .estado-tv.ok { color: #3ddc84; }
   .estado-tv.mal { color: #ff8a80; opacity: .9; }
-  .elige-fuerza[hidden] { display: none; }
-  #wFuerza[hidden], label[for="wFuerza"][hidden] { display: none !important; }
+
+  /* ---------- Cabecera compacta: el título más pequeño y una sola fila, para que el ranking y la pizarra se vean lo más grande posible ---------- */
+  @media (min-width: 801px) {
+    body { padding: 1.3vw 2vw 3.6vw !important; gap: 1.2vw !important; }
+    header { padding-bottom: .7vw !important; border-bottom-width: 1px !important; }
+    header .marca { font-size: 1.9vw !important; letter-spacing: .12em; }
+    header .meta { flex-direction: row !important; align-items: center !important; gap: 1.4vw !important; position: relative; }
+    header .meta strong { font-size: 1.4vw !important; color: var(--suave) !important; font-weight: 500; }
+    header .meta strong:empty { display: none; }
+    .rotar-barra { position: absolute; left: 0; right: 0; bottom: -.75vw; width: auto !important; }
+    .pie-derecha { bottom: .7vw !important; right: 2vw !important; }
+    .reloj-tv { bottom: .5vw !important; left: 2vw !important; }
+    .columna h2 { font-size: 1.7vw !important; margin-bottom: .6vw !important; }
+  }
+  /* Desplegables Ranking / Pizarra */
+  .selectores { display: flex; gap: .8vw; }
+  .sel-tv { display: flex; align-items: center; gap: .6vw; margin: 0 !important; padding: .25vw .35vw .25vw .9vw; border: 1px solid var(--borde); border-radius: 999px; background: rgba(20,20,24,.6); opacity: .6; transition: opacity .2s, border-color .2s; }
+  .sel-tv.activo { opacity: 1; border-color: color-mix(in srgb, var(--c, var(--malva)) 70%, transparent); }
+  .sel-tv:first-child { --c: var(--malva); }
+  .sel-tv > span { font-size: .85vw; font-weight: 700; letter-spacing: .12em; text-transform: uppercase !important; color: var(--suave); }
+  html body .sel-tv select { margin: 0 !important; width: auto !important; min-width: 9vw; height: auto !important; font-size: 1.1vw !important; font-weight: 700 !important; padding: .3vw 2vw .3vw .8vw !important; border-radius: 999px !important; border: 0 !important; background-color: color-mix(in srgb, var(--c, var(--malva)) 16%, rgba(0,0,0,.35)) !important; color: var(--texto) !important; background-position: right .6vw center !important; background-size: .9vw !important; cursor: pointer; }
+  html body .sel-tv select option { background: #1b1c20; color: #fff; }
+  @media (max-width: 800px) { .selectores { flex-wrap: wrap; } .sel-tv > span { font-size: 11px; } html body .sel-tv select { font-size: 14px !important; min-width: 120px; padding: 6px 28px 6px 10px !important; } }
+  /* ---------- Más ligera para la TV: sin desenfoque detrás de las tarjetas ni luces en movimiento (gastan mucho en las TV) ---------- */
+  ol li, li { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  body ol li { background: color-mix(in srgb, var(--malva) 9%, rgba(22,23,27,.92)); }
+  body::after { animation: none !important; }
 </style>
 <link rel="stylesheet" href="olympo-ds.css?v=20261127">
 </head>
 <body>
-<dialog id="dialogo">
-  <form method="dialog" id="formWod">
-    <h3 id="tituloDialogo">WOD de hoy</h3>
-    <label for="wNombre">Nombre del WOD</label>
-    <input id="wNombre" maxlength="60" placeholder="Ej. Fran, Cindy, 21-15-9… (opcional)">
-    <label for="wTipo">Cómo se puntúa</label>
-    <select id="wTipo">
-      <option value="tiempo">Por tiempo (menos es mejor)</option>
-      <option value="rondas">AMRAP: rondas + reps (más es mejor)</option>
-      <option value="kg">Carga en kg (más es mejor)</option>
-      <option value="emom">EMOM: completado o no + pesos (solo puntos por registrar, sin podio)</option>
-    </select>
-    <label for="wCalent">Warm up <span style="text-transform:none;letter-spacing:0;font-weight:400">(opcional)</span></label>
-    <textarea id="wCalent" rows="3" maxlength="600" placeholder="3 rondas&#10;10 air squats&#10;10 push ups"></textarea>
-    <!-- Fuerza o Halterofilia: en la pizarra solo sale el título elegido (en Funcional siempre "Fuerza") -->
-    <div class="elige-fuerza" id="cajaTituloFuerza">
-      <label for="wTituloFuerza">¿Fuerza o halterofilia?</label>
-      <select id="wTituloFuerza"><option value="Fuerza">Fuerza</option><option value="Halterofilia">Halterofilia</option></select>
-    </div>
-    <label for="wFuerza"><span class="etiqueta-fuerza">Fuerza</span> <span style="text-transform:none;letter-spacing:0;font-weight:400">(opcional)</span></label>
-    <textarea id="wFuerza" rows="3" maxlength="600" placeholder="Back squat&#10;5x5 @75%"></textarea>
-    <label for="wDesc">WOD (el que puntúa en el ranking)</label>
-    <textarea id="wDesc" rows="7" maxlength="1000" placeholder="For time&#10;50 wall ball&#10;15/12 rmu/ring pull up&#10;res 2 min&#10;35 wall ball&#10;10/8 rmu"></textarea>
-    <!-- Solo en EMOM: rondas y ejercicios de cada ronda (se detectan solos del texto del WOD) -->
-    <div id="emomEditor" hidden></div>
-    <div class="botones">
-      <button value="cancelar" formnovalidate>Cancelar</button>
-      <button value="guardar" class="principal">Guardar</button>
-    </div>
-  </form>
-</dialog>
 <header>
   <div>
     <div class="marca" id="box"></div>
     <h1 id="wodNombre" hidden>Wod del día</h1>
   </div>
   <div class="meta">
-    <button type="button" class="ajustes" id="abrirAjustes" hidden>⚙ WOD de hoy</button>
-    <div class="fila-pestanas">
-      <nav class="pestanas" id="pestanas" aria-label="Ranking de cada clase"></nav>
-      <!-- WOD a pantalla completa (pizarra), aparte del ranking -->
-      <nav class="pestanas pestanas-pizarra" id="vistas" aria-label="WOD a pantalla completa">
-        <button type="button" data-p="wod">Pizarra WOD</button>
-        <button type="button" data-p="funcional">Pizarra Funcional</button>
-        <button type="button" data-p="hyrox">Pizarra Hyrox</button>
-        <button type="button" data-p="masters">Pizarra Masters</button>
-      </nav>
+    <strong id="tipo"></strong>
+    <!-- Qué se ve: el ranking de una clase o la pizarra (WOD a pantalla completa) de una clase -->
+    <div class="selectores">
+      <label class="sel-tv"><span>Ranking</span><select id="selRanking" aria-label="Ranking de la clase"></select></label>
+      <label class="sel-tv"><span>Pizarra</span><select id="selPizarra" aria-label="Pizarra de la clase"></select></label>
     </div>
     <div class="rotar-barra" id="rotarBarra" hidden><i></i></div>
-    <strong id="tipo"></strong>
   </div>
 </header>
 
@@ -264,6 +244,9 @@
 </section>
 
 <!-- Pizarra: el WOD a pantalla completa -->
+<!-- Imagen de un día especial, a pantalla completa (se elige en el desplegable Pizarra → Imagen) -->
+<section class="imagen-dia" id="imagenDia" hidden><img id="imagenDiaImg" alt=""></section>
+
 <section class="pizarra" id="pizarra" hidden>
   <div class="pz-secciones" id="pzSecciones">
     <div class="pz-sec" data-s="calentamiento"><div class="pz-sec-tit">WARM UP</div><div class="pz-caja"><div class="pz-texto"></div></div></div>
@@ -295,7 +278,6 @@
 <script type="module">
 import { doc, onSnapshot, setDoc, updateDoc, serverTimestamp, collection, query, where, getDocs, deleteDoc, documentId } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db, hoy, TIPOS, formatearValor, ordenar, posiciones, crearEmoji, lideres, mensajesDeLider, aviso, textoPesos, detallePesos, grupoDe, textoGrupo, tipoSinPodio, CLASES, idWod, claseDe, claseInicial, recordarClase, ponerColorClase, crearPestanas, titulo, persona, huellaRed, sincronizarReloj, ahoraReal, etiquetaFuerza, clasesRanking, conFuerza } from "./comun.js?v=20261127";
-import { editorEmom } from "./emom-editor.js?v=20261127";
 import { NOMBRE_BOX } from "./config.js?v=20261127";
 import { escucharCuenta, auth } from "./cuenta.js?v=20261127";
 import { onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -329,7 +311,7 @@ const menu = montarMenu({ actual: "pantalla", tv: true, cuenta: false, protegida
 // Pantalla del coach: mismo diseño que la TV, con ⚙ para configurar el WOD
 // Solo el coach configura el WOD y corrige resultados desde la pantalla (los entrenadores lo hacen en Publicar)
 // Solo el coach configura el WOD (⚙) y corrige resultados desde aquí
-escucharRol(({ coach }) => { esCoach = coach; $("abrirAjustes").hidden = !coach; pintar(); });
+escucharRol(({ coach }) => { esCoach = coach; pintar(); });
 
 // QR que apunta al formulario de la clase que se está mostrando
 function ponerQR() {
@@ -494,6 +476,10 @@ function escucharWod() { if (wodsCargados.has(clase)) aplicarWod(); }
 // ---------- Pizarra: el WOD de una clase a pantalla completa ----------
 // "Pizarra WOD" / "Pizarra Funcional" enseñan el WOD en grande; al tocar una clase del ranking se vuelve al ranking.
 let pizarra = null, abiertaPz = null;
+// Imágenes de días especiales: solo salen ese día (en el desplegable Pizarra → "Imagen"); al día siguiente desaparecen solas
+const IMAGENES_DIA = { "2026-12-31": "imagen-2026-12-31.jpg" };
+const imagenHoy = IMAGENES_DIA[hoy()] || null;
+if (imagenHoy) $("imagenDiaImg").src = imagenHoy;
 try { abiertaPz = localStorage.getItem("tv-pz-abierta") || null; } catch {}
 // Tocar una columna: se abre sola en grande; tocarla otra vez (o una minimizada) cambia la vista
 document.addEventListener("click", (e) => {
@@ -530,7 +516,7 @@ function ajustarPizarra() {
   }
 }
 function pintarPizarra() {
-  if (!pizarra) return;
+  if (!pizarra || pizarra === "imagen") return;
   const w = wodsCache[pizarra] || null, c = CLASES[pizarra];
   $("pizarra").style.setProperty("--pz", c.color);
   // En la pizarra todo va en mayúsculas: títulos y lo que escribe el coach
@@ -562,17 +548,17 @@ function pintarPizarra() {
   requestAnimationFrame(ajustarPizarra);
 }
 function ponerPizarra(p) {
-  pizarra = p && CLASES[p] ? p : null;
+  pizarra = p === "imagen" ? (imagenHoy ? p : null) : p && CLASES[p] ? p : null;
+  $("imagenDia").hidden = pizarra !== "imagen";
   try { pizarra ? localStorage.setItem("tv-pizarra", pizarra) : localStorage.removeItem("tv-pizarra"); } catch {}
   document.body.classList.toggle("modo-pizarra", !!pizarra);
-  $("pizarra").hidden = !pizarra;
-  $("vistas").querySelectorAll("button").forEach((b) => { b.style.setProperty("--c", CLASES[b.dataset.p].color); b.setAttribute("aria-pressed", String(b.dataset.p === pizarra)); });
+  $("pizarra").hidden = !pizarra || pizarra === "imagen";
+  pintarSelectores();
   $("rotarBarra").hidden = !!pizarra || $("rotarBarra").hidden;
   if (pizarra) { clearInterval(rotacion); pintarPizarra(); }
   else elegirClase(clase);
 }
-$("vistas").addEventListener("click", (e) => { const b = e.target.closest("button[data-p]"); if (b) ponerPizarra(b.dataset.p); });
-addEventListener("resize", () => { if (pizarra) ajustarPizarra(); });
+addEventListener("resize", () => { if (pizarra && pizarra !== "imagen") ajustarPizarra(); });
 
 // Resultados de hoy en directo. Si la escucha se corta (sin permiso aún, sin internet, sesión caducada…)
 // se vuelve a conectar sola: así la TV nunca se queda con resultados viejos.
@@ -619,8 +605,6 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) escu
 function cambiarClase(nueva) {
   clase = nueva;
   recordarClase(clase);
-  $("tituloDialogo").textContent = `WOD de hoy · ${CLASES[clase].nombre}`;
-  $("abrirAjustes").textContent = `⚙ WOD de hoy · ${CLASES[clase].nombre}`;
   ponerColorClase(clase);
   menu.repintar();
   ponerQR();
@@ -630,7 +614,22 @@ function cambiarClase(nueva) {
   pintar();
   escucharWod();
 }
-crearPestanas($("pestanas"), clase, elegirClase);
+// Desplegables de la cabecera: Ranking (clases con ranking) y Pizarra (WOD a pantalla completa)
+const PIZARRAS = ["wod", "funcional", "hyrox", "masters"].filter((c) => CLASES[c]);
+function pintarSelectores() {
+  const r = $("selRanking"), p = $("selPizarra");
+  if (!r.options.length) {
+    r.append(new Option("—", ""), ...clasesRanking().map((c) => new Option(CLASES[c].nombre, c)));
+    p.append(new Option("—", ""), ...PIZARRAS.map((c) => new Option(CLASES[c].nombre, c)));
+    if (imagenHoy) p.append(new Option("Imagen", "imagen"));
+  }
+  r.value = pizarra ? "" : clase; p.value = pizarra || "";
+  r.closest(".sel-tv").classList.toggle("activo", !pizarra);
+  p.closest(".sel-tv").classList.toggle("activo", !!pizarra);
+  p.closest(".sel-tv").style.setProperty("--c", pizarra ? (CLASES[pizarra]?.color || "#e8c35a") : "var(--borde)");
+}
+$("selRanking").addEventListener("change", (e) => { if (e.target.value) elegirClase(e.target.value); else pintarSelectores(); });
+$("selPizarra").addEventListener("change", (e) => ponerPizarra(e.target.value || null));
 
 // ---------- Rotación automática: WOD → Hyrox → Funcional, 30 segundos cada una ----------
 // Solo pasa por las clases que hoy tienen WOD publicado o resultados. No gasta lecturas: los datos ya están cargados.
@@ -649,8 +648,9 @@ function siguienteClase() {
   elegirClase(activas[(i + 1) % activas.length], true);
 }
 function elegirClase(c, auto = false) {
-  if (!auto && pizarra) { pizarra = null; try { localStorage.removeItem("tv-pizarra"); } catch {} document.body.classList.remove("modo-pizarra"); $("pizarra").hidden = true; $("vistas").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false")); }
-  if (c !== clase) { cambiarClase(c); crearPestanas($("pestanas"), clase, elegirClase); }
+  if (!auto && pizarra) { pizarra = null; try { localStorage.removeItem("tv-pizarra"); } catch {} document.body.classList.remove("modo-pizarra"); $("pizarra").hidden = true; $("imagenDia").hidden = true; }
+  if (c !== clase) cambiarClase(c);
+  pintarSelectores();
   clearInterval(rotacion); rotacion = setInterval(siguienteClase, ROTAR_MS);
   $("rotarBarra").hidden = clasesRanking().filter((x) => wodsCache[x] || todos.some((r) => claseDe(r) === x)).length < 2;
   reiniciarBarra();
@@ -724,42 +724,6 @@ onAuthStateChanged(auth, (u) => {
   arrancarTV(u);
 });
 cambiarClase(clase);
-
-$("wTituloFuerza").addEventListener("change", () => document.querySelectorAll(".etiqueta-fuerza").forEach((e) => (e.textContent = etiquetaFuerza(clase, $("wTituloFuerza").value))));
-// Configurar el WOD del día (en EMOM: rondas y ejercicios de cada ronda, detectados del texto)
-const emomEd = editorEmom($("emomEditor"), { desc: $("wDesc"), tipo: $("wTipo") });
-$("abrirAjustes").addEventListener("click", () => {
-  $("wNombre").value = wod?.nombre || "";
-  $("wTipo").value = wod?.tipo || "tiempo";
-  $("wDesc").value = wod?.descripcion || "";
-  $("wCalent").value = wod?.calentamiento || "";
-  $("wFuerza").value = wod?.fuerza || "";
-  $("wTituloFuerza").value = wod?.tituloFuerza === "Halterofilia" ? "Halterofilia" : "Fuerza";
-  $("cajaTituloFuerza").hidden = clase === "funcional" || !conFuerza(clase);
-  $("wFuerza").hidden = !conFuerza(clase); document.querySelector('label[for="wFuerza"]').hidden = !conFuerza(clase);
-  document.querySelectorAll(".etiqueta-fuerza").forEach((e) => (e.textContent = etiquetaFuerza(clase, $("wTituloFuerza").value)));
-  emomEd.cargar(wod);
-  clearInterval(rotacion);
-  $("dialogo").showModal();
-});
-$("dialogo").addEventListener("close", async () => {
-  elegirClase(clase);  // sigue rotando
-  if ($("dialogo").returnValue !== "guardar") return;
-  const nombre = $("wNombre").value.trim() || `${CLASES[clase].nombre} del día`;
-  const descripcion = $("wDesc").value.replace(/\r/g, "").trim().toUpperCase().slice(0, 1000);
-  let extraEmom = {};
-  try { extraEmom = emomEd.leer(); } catch (t) { alert(t); return; }
-  try {
-    const calentamiento = $("wCalent").value.replace(/\r/g, "").trim().toUpperCase().slice(0, 600);
-    const fuerza = conFuerza(clase) ? $("wFuerza").value.replace(/\r/g, "").trim().toUpperCase().slice(0, 600) : "";
-    await setDoc(doc(db, "wods", idWod(clase)), { nombre, tipo: $("wTipo").value, descripcion, ...(calentamiento ? { calentamiento } : {}), ...(fuerza ? { fuerza } : {}), ...(clase !== "funcional" && $("wTituloFuerza").value === "Halterofilia" ? { tituloFuerza: "Halterofilia" } : {}), ...extraEmom });
-  } catch (err) {
-    console.error(err);
-    alert(err?.code === "permission-denied"
-      ? "Solo la cuenta del coach puede publicar el WOD. Entra con tu cuenta en publicar.html (en este mismo navegador) y vuelve a intentarlo."
-      : "No se ha podido guardar el WOD. Revisa la conexión.");
-  }
-});
 
 // Reparto de puntos y limpieza: lo hace el menú en cualquier página donde haya entrado el coach
 // (ver cierre.js). La pantalla se recarga sola a las 00:00, así que si la TV está encendida con la
