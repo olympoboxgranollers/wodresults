@@ -1,180 +1,30 @@
-// Se ejecuta en GitHub Actions cada media hora (ver .github/workflows/pizarra.yml).
-// Lee la hoja de Google "Olympo Box · Entrenamientos para la pizarra" y publica en la app (Firestore)
-// los entrenamientos de HOY y de MAÑANA: calentamiento, fuerza/halterofilia y WOD de cada clase.
-//
-// La hoja tiene el mismo formato que la planificación del box:
-// - Una pestaña por semana con el lunes de nombre ("28/12").
-// - En la fila 1 los días (LUNES, MARTES…); cada día en su columna.
-// - Arriba la clase de CrossFit (WOD): CALENTAMIENTO · HALTERO / FUERZA / GIMNASIA · 💥WOD💥
-// - Debajo, bloques que empiezan con el nombre de la clase (FUNCIONAL, MASTERS, HYROX, CROSSBEGINNERS)
-// con sus apartados: WARM UP · FUERZA / 🌀fuerza funcional🌀 / 🌀funcional core🌀 · WOD / 🌀funcional wod🌀
-// - Solo se sube un día cuando cambia en la hoja. Así, si el coach corrige el WOD desde Publicar
-// en el móvil, la hoja no lo pisa hasta que se vuelva a cambiar ese día.
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-importar vm desde "node:vm";
-import ExcelJS from "exceljs";
-import { initializeApp, cert } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+name: Pizarra desde la hoja de Google
 
-// La hoja tiene que estar compartida como "Cualquier persona con el enlace: Lector"
-const HOJA = (process.env.PIZARRA_HOJA || "1bPp1Pt1Ny9E4Vy7Pzhrtn3qeh2qnXoBM7RPq0QAIQN4").trim();
-const ZONA = "Europe/Madrid";
-const PRUEBA = proceso.env.PRUEBA === "verdadero";
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Solo prueba (lee la hoja pero no cambia nada en la app)"
+        type: boolean
+        default: false
 
-cuenta;
-try { cuenta = JSON.parse((process.env.FIREBASE_SERVICE_ACCOUNT || "").trim()); }
-catch { console.error("Falta o está mal el secreto FIREBASE_SERVICE_ACCOUNT (tiene que ser el JSON entero de la clave)."); proceso.salir(1); }
-inicializeApp({ credencial: cert(cuenta) });
-const db = getFirestore();
+concurrency:
+  group: pizarra
+  cancel-in-progress: false
 
-// ---------- Fechas (hora de España) ----------
-const fechaEn = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: ZONA }).format(d); // "2026-12-31"
-const ahora = proceso.env.PIZARRA_HOY ? nueva Fecha(proceso.env.PIZARRA_HOY + "T09:00:00Z") : nueva Fecha(); // PIZARRA_HOY: solo para pruebas
-const HOY = fechaEn(ahora);
-const MANANA = fechaEn(new Date(ahora.getTime() + 24 * 3600 * 1000));
-const DIAS = nuevo Conjunto([HOY, MANANA]);
-
-// ---------- Detección de los ejercicios del EMOM: la misma que usa la app (se copia de comun.js) ----------
-let detectarEjerciciosEmom = () => ({ ejercicios: [], rondas: 0 });
-try {
-  const src = readFileSync(new URL("./comun.js", import.meta.url), "utf8");
-  const ini = src.indexOf("export const EJERCICIOS = ["), fin = src.indexOf("// Lo que se guarda en la ficha del socio");
-  if (ini < 0 || fin < 0) throw new Error("no encuentro el trozo del EMOM en comun.js");
-  const código = src.slice(ini, fin).replace(/^export\s+/gm, "") + "\n;({ detectarEjerciciosEmom })";
-  detectarEjerciciosEmom = vm.runInNewContext(codigo, {}).detectarEjerciciosEmom;
-} catch (e) { console.log(`Aviso: sin detección de ejercicios del EMOM (${e.message})`); }
-
-// ---------- Reconocer los títulos de la hoja ----------
-const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-const DIAS_SEMANA = { lunes: 0, martes: 1, miércoles: 2, jueves: 3, viernes: 4, sábado: 5, domingo: 6 };
-const BLOQUE_CLASE = { funcional: "funcional", masters: "masters", master: "masters", hyrox: "hyrox", crossbeginners: "crossbeginners", beginners: "crossbeginners", crossfit: "wod" };
-const NOMBRES = { wod: "WOD", funcional: "Funcional", crossbeginners: "Crossbeginners", hyrox: "Hyrox", masters: "Masters" };
-const T_WARM = new Set(["warmup", " calentamiento"]);
-const T_FUERZA = new Set(["strength", "fuerza", "haltero", "halterofilia", "halterotecnica", "tecnica", "gymnastics", "gimnasticos", "fuerzafuncional", "funcionalcore", "core", "skill", "skills"]);
-const T_WOD = new Set(["wod", "funcionalwod", "metcon"]);
-
-// Cómo se puntúa, a partir de la primera línea del WOD
-function tipoDe(líneas) {
-  const p = (lineas[0] || "").toLowerCase();
-  if (/amrap/.test(p)) devuelve "rondas";
-  if (/\be?\d*\s*x?\s*mom\b|emom/.test(p)) return "emom";
-  if (/for\s*time|rft|\btc\b|time\s*cap/.test(p)) return "tiempo";
-  si (/\b(1\s*rm|rm|max\s*load)\b/.test(p)) devolver "kg";
-  return "tiempo";
-}
-// Una línea de la hoja: sin los * de las notas y sin espacios de más
-const limpia = (l) => String(l || "").replace(/^\s*\*+\s*|\s*\*+\s*$/g, "").replace(/\s+/g, " ").trim();
-const aTexto = (líneas, max) => líneas.join("\n").toUpperCase().slice(0, max);
-function celda(c) {
-  const v = c?.valor;
-  si (v == null) devolver "";
-  si (typeof v === "object") {
-    if (v.richText) return v.richText.map((r) => r.text).join("");
-    Si (v.text != null) devuelve String(v.text);
-    Si (v.resultado != null) devuelve String(v.resultado);
-    si (v instancia de Fecha) devolver "";
-  }
-  return String(v);
-}
-
-// Lunes de la semana a partir del nombre de la pestaña ("28/12"); el año, el más cercano a hoy
-function lunesDe(nombre) {
-  // Al exportar, Google puede cambiar "28/12" por "28_12", "28-12", "2812"…
-  const m = String(nombre).match(/(\d{1,2})\s*(?:[^\d\s]\s*|\s+)(\d{1,2})/) || String(nombre).match(/(?:^|\D)(\d{2})(\d{2})(?:\D|$)/);
-  si (!m) devolver null;
-  const d = +m[1], mes = +m[2];
-  Si (!(d >= 1 && d <= 31 && mes >= 1 && mes <= 12)) devuelve null;
-  const y = +HOY.slice(0, 4), base = Date.parse(HOY + "T12:00:00Z");
-  return [y - 1, y, y + 1].map((a) => Date.UTC(a, mes - 1, d, 12)).sort((a, b) => Math.abs(a - base) - Math.abs(b - base))[0];
-}
-const isoDe = (ms) => new Date(ms).toISOString().slice(0, 10);
-
-// Lee una pestaña de semana -> { "2026-12-28_wod": { calentamiento:[], fuerza:[], descripcion:[], tituloFuerza } }
-function leerSemana(ws, lunes) {
-  const fuera = {};
-  const cab = ws.getRow(1);
-  para (let c = 1; c <= ws.columnCount; c++) {
-    const dia = DIAS_SEMANA[norm(celda(cab.getCell(c)))];
-    si (dia === indefinido) continuar;
-    const fecha = isoDe(lunes + dia * 86400000);
-    if (!DIAS.has(fecha)) continue;
-    let clase = "wod", apartado = null;
-    para (sea r = 2; r <= ws.rowCount; r++) {
-      para (const bruta de celda(ws.getRow(r).getCell(c)).split("\n")) {
-        const linea = limpia(bruta), n = norma(linea);
-        if (!n) continue;
-        if (BLOQUE_CLASE[n]) { clase = BLOQUE_CLASE[n]; apartado = nulo; continuar; }
-        const id = `${fecha}_${clase}`;
-        const e = (fuera[id] ||= { clase, fecha, calentamiento: [], fuerza: [], descripcion: [], tituloFuerza: "" });
-        if (T_WARM.has(n)) { apartado = "calentamiento"; continuar; }
-        if (T_FUERZA.has(n)) { apartado = "fuerza"; if (!e.tituloFuerza) e.tituloFuerza = n.startsWith("haltero") || n === "técnica" ? "Halterofilia": "Fuerza"; continuar; }
-        if (T_WOD.has(n)) { apartado = "descripcion"; continuar; }
-        if (apartado) e[apartado].push(linea);
-      }
-    }
-  }
-  regresar fuera;
-}
-
-función asíncrona principal() {
-  const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(HOJA)}/export?format=xlsx`;
-  const r = await fetch(url, { redirect: "follow" });
-  const datos = Buffer.from(await r.arrayBuffer());
-  if (!r.ok || datos.subarray(0, 2).toString() !== "PK") {
-    console.error(`No puedo leer la hoja (HTTP ${r.status}). Comprueba que está compartida como "Cualquier persona con el enlace: Lector".`);
-    process.exit(1);
-  }
-  const libro = new ExcelJS.Workbook();
-  await libro.xlsx.load(datos);
-
-  // Solo las pestañas de las semanas de hoy y de mañana
-  const dias = {};
-  console.log(`Pestañas de la hoja: ${libro.worksheets.map((w) => `"${w.name}"`).join(", ")}`);
-  para (const ws de libro.worksheets) {
-    const lunes = lunesDe(ws.nombre);
-    si (lunes == null) continuar;
-    const domingo = isoDe(lunes + 6 * 86400000), lun = isoDe(lunes);
-    si (![...DIAS].some((d) => d >= lun && d <= domingo)) continuar;
-    const leido = leerSemana(ws, lunes);
-    console.log(`Semana "${ws.name}" (lunes ${lun}): ${Object.keys(leido).join(", ") || "nada para hoy ni mañana"}`);
-    Object.assign(dias, leido);
-  }
-  if (!Object.keys(dias).length) console.log(`No he encontrado nada para hoy (${HOY}) ni mañana (${MANANA}). ¿Está la pestaña de esta semana con el lunes de nombre y los días en la fila 1?`);
-
-  // Lo que ya se subió (huella de cada día y clase), para no pisar cambios hechos desde el móvil
-  const refEstado = db.doc("privado/pizarra");
-  const antes = (await refEstado.get()).data()?.huellas || {};
-  const huellas = {};
-  sea ​​subidos = 0, iguales = 0;
-
-  para (const [id, e] de Object.entries(dias)) {
-    const descripción = aTexto(e.descripcion, 1000);
-    const calentamiento = aTexto(e.calentamiento, 600);
-    const fuerza = e.clase === "hyrox" ? "" : aTexto(e.fuerza, 600);
-    if (!descripcion && !calentamiento && !fuerza) continuar; // día sin nada escrito
-    const tipo = tipoDe(e.descripcion);
-    const doc = {
-      nombre: `${NOMBRES[e.clase]} del día`, tipo, descripción,
-      ...(calentamiento ? { calentamiento } : {}),
-      ...(fuerza ? { fuerza } : {}),
-      ...(e.clase !== "funcional" && fuerza && e.tituloFuerza === "Halterofilia" ? { tituloFuerza: "Halterofilia" } : {}),
-    };
-    si (tipo === "emom") {
-      const d = detectarEjerciciosEmom(descripcion);
-      if (d.rondas >= 1 && d.rondas <= 99) doc.rondas = d.rondas;
-      if (d.ejercicios.length) doc.ejerciciosEmom = d.ejercicios;
-    }
-    const huella = createHash("sha256").update(JSON.stringify(doc)).digest("hex").slice(0, 16);
-    huellas[id] = huella;
-    if (antes[id] === huella) { iguales++; continuar; }
-    if (!PRUEBA) await db.doc(`wods/${id}`).set(doc);
-    subidos++;
-    console.log(`${PRUEBA ? "(prueba) " : ""}Subido ${id} (${tipo})`);
-  }
-  if (!PRUEBA) await refEstado.set({ huellas, revisada: new Date().toISOString() });
-  console.log(`Hoy ${HOY} y mañana ${MANANA}: ${subidos} subidos, ${iguales} sin cambios.`);
-}
-
-if (process.env.PIZARRA_SIN_EJECUTAR !== "true") principal().catch((e) => { console.error(e?.message || e); proceso.exit(1); });
-export { leerSemana, lunesDe, tipoDe, detectarEjerciciosEmom };
+jobs:
+  subir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --loglevel=error
+      - run: node pizarra.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PRUEBA: ${{ github.event_name == 'workflow_dispatch' && inputs.prueba && 'true' || 'false' }}
