@@ -218,6 +218,8 @@
   ol li, li { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   body ol li { background: color-mix(in srgb, var(--malva) 9%, rgba(22,23,27,.92)); }
   body::after { animation: none !important; }
+  .pz-texto .pz-l { display: block; }
+  .pz-texto[style*="pre-wrap"] .pz-l { padding-left: .7em; text-indent: -.7em; }
 </style>
 <link rel="stylesheet" href="olympo-ds.css?v=20261127">
 </head>
@@ -505,9 +507,17 @@ function ajustarPizarra() {
   for (const s of $("pzSecciones").querySelectorAll(".pz-sec:not([hidden]):not(.minimizada)")) {
     const caja = s.querySelector(".pz-caja"), t = s.querySelector(".pz-texto");
     // Letra máxima: el warm up pequeño; fuerza y WOD grandes
-    let vw = abiertaPz ? 14 : { calentamiento: 2.4, fuerza: 8, descripcion: 9 }[s.dataset.s] || 4;   // abierta sola: puede ir enorme
-    t.style.fontSize = vw + "vw";
-    while ((t.scrollHeight > caja.clientHeight + 1 || t.scrollWidth > caja.clientWidth + 1) && vw > 1) { vw -= 0.1; t.style.fontSize = vw.toFixed(2) + "vw"; }
+    const max = abiertaPz ? 14 : { calentamiento: 2.4, fuerza: 8, descripcion: 9 }[s.dataset.s] || 4;   // abierta sola: puede ir enorme
+    const encoger = (soloAlto) => {
+      let vw = max; t.style.fontSize = vw + "vw";
+      while ((t.scrollHeight > caja.clientHeight + 1 || (!soloAlto && t.scrollWidth > caja.clientWidth + 1)) && vw > 0.8) { vw -= 0.1; t.style.fontSize = vw.toFixed(2) + "vw"; }
+      return vw;
+    };
+    // La letra lo más grande posible: se prueba cada línea entera en su línea y también dejando
+    // que las líneas largas sigan debajo (con sangría); se queda la forma con la letra más grande
+    t.style.whiteSpace = "";
+    let vw = encoger(false);
+    if (vw < max) { t.style.whiteSpace = "pre-wrap"; const vw2 = encoger(false); if (vw2 > vw * 1.12) vw = vw2; else { t.style.whiteSpace = ""; encoger(false); } }
     tam[s.dataset.s] = vw;
   }
   // Solo el warm up se limita al tamaño del WOD; la fuerza puede ir tan grande como quepa
@@ -526,8 +536,9 @@ function pintarPizarra() {
     const campo = s.dataset.s, txt = w?.[campo] || "";
     const t = s.querySelector(".pz-texto");
     // Las tres columnas salen siempre (WOD y Funcional): la que no tiene nada lo indica en gris
-    if (campo === "descripcion") t.textContent = txt ? txt.toLocaleUpperCase("es") : "AÚN NO HAY WOD PUBLICADO";
-    else t.textContent = txt ? txt.toLocaleUpperCase("es") : "—";
+    // Cada línea en su bloque: si una línea larga sigue debajo, va con sangría (se ve que es la misma)
+    const texto = txt ? txt.toLocaleUpperCase("es") : campo === "descripcion" ? "AÚN NO HAY WOD PUBLICADO" : "—";
+    t.replaceChildren(...texto.split("\n").map((l) => Object.assign(document.createElement("span"), { className: "pz-l", textContent: l.replace(/^(\S{1,7}) /, "$1\u00a0") || " " })));   // el número no se separa del ejercicio
     t.classList.toggle("vacio", !txt); s.hidden = campo === "fuerza" && !conFuerza(pizarra);   // Hyrox: sin fuerza
     if (!s.hidden) visibles.push(campo);
   }
