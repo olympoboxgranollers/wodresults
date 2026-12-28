@@ -1,0 +1,30 @@
+name: Pizarra desde la hoja de Google
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"   # cada media hora (a y 7 y a y 37)
+  workflow_dispatch:          # botón "Run workflow" para subirlo al momento
+    inputs:
+      prueba:
+        description: "Solo prueba (lee la hoja pero no cambia nada en la app)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: pizarra
+  cancel-in-progress: false
+
+jobs:
+  subir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --loglevel=error
+      - run: node pizarra.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          PRUEBA: ${{ github.event_name == 'workflow_dispatch' && inputs.prueba && 'true' || 'false' }}
