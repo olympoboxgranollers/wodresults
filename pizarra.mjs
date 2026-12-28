@@ -80,7 +80,8 @@ function celda(c) {
 
 // Lunes de la semana a partir del nombre de la pestaña ("28/12"); el año, el más cercano a hoy
 function lunesDe(nombre) {
-  const m = String(nombre).match(/(\d{1,2})\s*[/._\- ]\s*(\d{1,2})/);   // al exportar, Google cambia "28/12" por "28_12" o similar
+  // Al exportar, Google puede cambiar "28/12" por "28_12", "28-12", "2812"…
+  const m = String(nombre).match(/(\d{1,2})\s*(?:[^\d\s]\s*|\s+)(\d{1,2})/) || String(nombre).match(/(?:^|\D)(\d{2})(\d{2})(?:\D|$)/);
   if (!m) return null;
   const d = +m[1], mes = +m[2];
   if (!(d >= 1 && d <= 31 && mes >= 1 && mes <= 12)) return null;
@@ -129,13 +130,17 @@ async function principal() {
 
   // Solo las pestañas de las semanas de hoy y de mañana
   const dias = {};
+  console.log(`Pestañas de la hoja: ${libro.worksheets.map((w) => `"${w.name}"`).join(", ")}`);
   for (const ws of libro.worksheets) {
     const lunes = lunesDe(ws.name);
     if (lunes == null) continue;
     const domingo = isoDe(lunes + 6 * 86400000), lun = isoDe(lunes);
     if (![...DIAS].some((d) => d >= lun && d <= domingo)) continue;
-    Object.assign(dias, leerSemana(ws, lunes));
+    const leido = leerSemana(ws, lunes);
+    console.log(`Semana "${ws.name}" (lunes ${lun}): ${Object.keys(leido).join(", ") || "nada para hoy ni mañana"}`);
+    Object.assign(dias, leido);
   }
+  if (!Object.keys(dias).length) console.log(`No he encontrado nada para hoy (${HOY}) ni mañana (${MANANA}). ¿Está la pestaña de esta semana con el lunes de nombre y los días en la fila 1?`);
 
   // Lo que ya se subió (huella de cada día y clase), para no pisar cambios hechos desde el móvil
   const refEstado = db.doc("privado/pizarra");
