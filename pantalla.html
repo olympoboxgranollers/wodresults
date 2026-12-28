@@ -207,12 +207,29 @@
   }
   /* Desplegables Ranking / Pizarra */
   .selectores { display: flex; gap: .8vw; }
-  .sel-tv { display: flex; align-items: center; gap: .6vw; margin: 0 !important; padding: .25vw .35vw .25vw .9vw; border: 1px solid var(--borde); border-radius: 999px; background: rgba(20,20,24,.6); opacity: .6; transition: opacity .2s, border-color .2s; }
+  .sel-tv { display: flex; align-items: center; gap: .6vw; margin: 0 !important; padding: .25vw .35vw .25vw .9vw; border: 1px solid var(--borde); border-radius: 999px; background: rgba(20,20,24,.6); transition: border-color .2s; }
+  .sel-tv:not(.activo) > :is(span, .sel-boton) { opacity: .55; transition: opacity .2s; }
   .sel-tv.activo { opacity: 1; border-color: color-mix(in srgb, var(--c, var(--malva)) 70%, transparent); }
-  .sel-tv:first-child { --c: var(--malva); }
   .sel-tv > span { font-size: .85vw; font-weight: 700; letter-spacing: .12em; text-transform: uppercase !important; color: var(--suave); }
-  html body .sel-tv select { margin: 0 !important; width: auto !important; min-width: 9vw; height: auto !important; font-size: 1.1vw !important; font-weight: 700 !important; padding: .3vw 2vw .3vw .8vw !important; border-radius: 999px !important; border: 0 !important; background-color: color-mix(in srgb, var(--c, var(--malva)) 16%, rgba(0,0,0,.35)) !important; color: var(--texto) !important; background-position: right .6vw center !important; background-size: .9vw !important; cursor: pointer; }
-  html body .sel-tv select option { background: #1b1c20; color: #fff; }
+  html body .sel-tv select { margin: 0 !important; width: auto !important; min-width: 9vw; height: auto !important; font-size: 1.1vw !important; font-weight: 700 !important; padding: .3vw 2vw .3vw .8vw !important; border-radius: 999px !important; border: 0 !important; background-color: color-mix(in srgb, var(--c, var(--malva)) 24%, rgba(0,0,0,.35)) !important; color: var(--texto) !important; background-position: right .6vw center !important; background-size: .9vw !important; cursor: pointer; }
+  html body .sel-tv select option { background: #1b1c20; font-weight: 700; }
+  html body .sel-tv.activo select { color: var(--c) !important; }
+  /* Desplegable propio: botón + lista con cada clase en su color */
+  .sel-tv { position: relative; }
+  html body .sel-tv .sel-boton { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex !important; align-items: center; justify-content: space-between; gap: .8vw; min-width: 10vw; padding: .35vw .8vw .35vw 1vw !important; border-radius: 999px !important; font-family: "Hanken Grotesk", system-ui, sans-serif !important; font-size: 1.1vw !important; font-weight: 800 !important; letter-spacing: .02em; color: var(--oc) !important; background: color-mix(in srgb, var(--c, var(--borde)) 22%, rgba(0,0,0,.35)) !important; box-shadow: none !important; text-transform: none !important; }
+  html body .sel-tv .sel-boton::after { content: ""; width: .5vw; height: .5vw; border-right: .14vw solid currentColor; border-bottom: .14vw solid currentColor; transform: translateY(-25%) rotate(45deg); transition: transform .2s; opacity: .85; }
+  html body .sel-tv .sel-boton[aria-expanded="true"]::after { transform: translateY(20%) rotate(-135deg); }
+  html body .sel-tv .sel-boton:focus-visible { outline: .15vw solid var(--oc); outline-offset: .15vw; }
+  .sel-menu { position: absolute; top: calc(100% + .6vw); right: 0; z-index: 50; min-width: 100%; display: grid; gap: .3vw; padding: .5vw; border-radius: 1.1vw; background: rgba(18,19,23,.97); border: 1px solid color-mix(in srgb, var(--c, var(--borde)) 55%, var(--borde)); box-shadow: 0 1.2vw 3vw rgba(0,0,0,.55); animation: menu-entra .16s ease-out; }
+  .sel-menu[hidden] { display: none; }
+  @keyframes menu-entra { from { opacity: 0; transform: translateY(-.4vw); } }
+  html body .sel-menu .sel-op { all: unset; box-sizing: border-box; cursor: pointer; display: flex !important; align-items: center; gap: .8vw; padding: .65vw 1.2vw .65vw .9vw !important; border-radius: .7vw !important; font-family: "Hanken Grotesk", system-ui, sans-serif !important; font-size: 1.15vw !important; font-weight: 700 !important; color: var(--texto) !important; white-space: nowrap; background: transparent !important; box-shadow: none !important; text-transform: none !important; }
+  html body .sel-menu .sel-op::before { content: ""; width: .75vw; height: .75vw; border-radius: 50%; background: var(--oc); box-shadow: 0 0 .8vw color-mix(in srgb, var(--oc) 60%, transparent); flex: none; }
+  html body .sel-menu .sel-op:hover, html body .sel-menu .sel-op:focus-visible { background: color-mix(in srgb, var(--oc) 16%, transparent) !important; color: var(--oc) !important; outline: none; }
+  html body .sel-menu .sel-op[aria-selected="true"] { background: color-mix(in srgb, var(--oc) 24%, transparent) !important; color: var(--oc) !important; }
+  html body .sel-menu .sel-op[aria-selected="true"]::after { content: "✓"; margin-left: auto; padding-left: 1vw; font-weight: 800; }
+  @media (max-width: 800px) { html body .sel-tv .sel-boton { font-size: 14px !important; min-width: 120px; padding: 6px 10px !important; } html body .sel-menu .sel-op { font-size: 15px !important; padding: 10px 14px !important; } .sel-menu { border-radius: 12px; } }
+  html body .sel-tv.activo > span { color: var(--c); }
   @media (max-width: 800px) { .selectores { flex-wrap: wrap; } .sel-tv > span { font-size: 11px; } html body .sel-tv select { font-size: 14px !important; min-width: 120px; padding: 6px 28px 6px 10px !important; } }
   /* ---------- Más ligera para la TV: sin desenfoque detrás de las tarjetas ni luces en movimiento (gastan mucho en las TV) ---------- */
   ol li, li { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
@@ -233,8 +250,8 @@
     <strong id="tipo"></strong>
     <!-- Qué se ve: el ranking de una clase o la pizarra (WOD a pantalla completa) de una clase -->
     <div class="selectores">
-      <label class="sel-tv"><span>Ranking</span><select id="selRanking" aria-label="Ranking de la clase"></select></label>
-      <label class="sel-tv"><span>Pizarra</span><select id="selPizarra" aria-label="Pizarra de la clase"></select></label>
+      <div class="sel-tv"><span>Ranking</span><select id="selRanking" aria-label="Ranking de la clase" hidden></select></div>
+      <div class="sel-tv"><span>Pizarra</span><select id="selPizarra" aria-label="Pizarra de la clase" hidden></select></div>
     </div>
     <div class="rotar-barra" id="rotarBarra" hidden><i></i></div>
   </div>
@@ -630,15 +647,55 @@ const PIZARRAS = ["wod", "funcional", "hyrox", "masters"].filter((c) => CLASES[c
 function pintarSelectores() {
   const r = $("selRanking"), p = $("selPizarra");
   if (!r.options.length) {
-    r.append(new Option("—", ""), ...clasesRanking().map((c) => new Option(CLASES[c].nombre, c)));
-    p.append(new Option("—", ""), ...PIZARRAS.map((c) => new Option(CLASES[c].nombre, c)));
-    if (imagenHoy) p.append(new Option("Imagen", "imagen"));
+    // Cada opción con el color de su clase
+    const op = (c) => { const o = new Option(CLASES[c].nombre, c); o.style.color = CLASES[c].color; return o; };
+    r.append(new Option("—", ""), ...clasesRanking().map(op));
+    p.append(new Option("—", ""), ...PIZARRAS.map(op));
+    if (imagenHoy) { const o = new Option("Imagen", "imagen"); o.style.color = "#e8c35a"; p.append(o); }
   }
   r.value = pizarra ? "" : clase; p.value = pizarra || "";
   r.closest(".sel-tv").classList.toggle("activo", !pizarra);
   p.closest(".sel-tv").classList.toggle("activo", !!pizarra);
+  // La burbuja del desplegable que se está usando, del color de la clase elegida
   p.closest(".sel-tv").style.setProperty("--c", pizarra ? (CLASES[pizarra]?.color || "#e8c35a") : "var(--borde)");
+  r.closest(".sel-tv").style.setProperty("--c", !pizarra && CLASES[clase] ? CLASES[clase].color : "var(--borde)");
+  desplegables.forEach((d) => d.pintar());
 }
+// Desplegable propio (el del navegador no se puede pintar): botón con la clase elegida y una lista
+// con cada clase en su color. Por debajo sigue el <select> oculto, que es el que guarda el valor.
+function montarDesplegable(sel) {
+  const caja = sel.closest(".sel-tv");
+  const boton = Object.assign(document.createElement("button"), { type: "button", className: "sel-boton" });
+  boton.setAttribute("aria-haspopup", "listbox"); boton.setAttribute("aria-expanded", "false");
+  const menu = Object.assign(document.createElement("div"), { className: "sel-menu", hidden: true });
+  menu.setAttribute("role", "listbox");
+  caja.append(boton, menu);
+  const cerrar = () => { menu.hidden = true; boton.setAttribute("aria-expanded", "false"); };
+  const abrir = () => { document.querySelectorAll(".sel-menu").forEach((m) => (m.hidden = true)); menu.hidden = false; boton.setAttribute("aria-expanded", "true"); (menu.querySelector('[aria-selected="true"]') || menu.querySelector("button"))?.focus(); };
+  boton.addEventListener("click", (e) => { e.stopPropagation(); menu.hidden ? abrir() : cerrar(); });
+  menu.addEventListener("keydown", (e) => {
+    const bs = [...menu.querySelectorAll("button")], i = bs.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") { e.preventDefault(); bs[(i + 1) % bs.length]?.focus(); }
+    if (e.key === "ArrowUp") { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length]?.focus(); }
+    if (e.key === "Escape") { cerrar(); boton.focus(); }
+  });
+  document.addEventListener("click", (e) => { if (!caja.contains(e.target)) cerrar(); });
+  return {
+    pintar() {
+      const o = sel.selectedOptions[0];
+      boton.textContent = o && o.value ? o.textContent : "—";
+      boton.style.setProperty("--oc", o && o.value ? o.style.color : "var(--suave)");
+      menu.replaceChildren(...[...sel.options].filter((x) => x.value).map((x) => {
+        const b = Object.assign(document.createElement("button"), { type: "button", className: "sel-op", textContent: x.textContent });
+        b.setAttribute("role", "option"); b.setAttribute("aria-selected", String(x.value === sel.value));
+        b.style.setProperty("--oc", x.style.color || "var(--texto)");
+        b.addEventListener("click", (e) => { e.stopPropagation(); cerrar(); boton.focus(); if (sel.value !== x.value) { sel.value = x.value; sel.dispatchEvent(new Event("change")); } });
+        return b;
+      }));
+    },
+  };
+}
+const desplegables = [montarDesplegable($("selRanking")), montarDesplegable($("selPizarra"))];
 $("selRanking").addEventListener("change", (e) => { if (e.target.value) elegirClase(e.target.value); else pintarSelectores(); });
 $("selPizarra").addEventListener("change", (e) => ponerPizarra(e.target.value || null));
 
