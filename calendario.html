@@ -78,7 +78,15 @@ a.b{display:inline-block;line-height:46px;text-decoration:none}
 .pts .ev{border-radius:2px;background:var(--mag)}
 .pp{display:none}
 .ley{display:flex;flex-wrap:wrap;margin:12px -8px 0;font-size:14px;color:var(--soft)}.ley span{margin:3px 8px;display:flex;align-items:center}.ley i,.pun{width:11px;height:11px;border-radius:50%;margin-right:7px;flex:none;display:inline-block}
-.d em,.ley em{font:700 12px/16px var(--cond);color:var(--ink);background:var(--fuerte);border-radius:5px;padding:0 4px}.d em{position:absolute;right:4px;top:7px}.ley em{margin-right:6px}
+.d em{position:absolute;right:7px;top:9px;font:700 14px/20px var(--cond);letter-spacing:.03em;color:#fff}.d s,.d u{text-decoration:none}.d s{display:none}
+.ley b{min-width:26px;text-align:center;font:700 13px/20px var(--cond);color:#fff;border-radius:6px;padding:0 5px;margin-right:7px}
+/* día con turno: la casilla entera toma su color; el festivo pasa a ser un borde ámbar */
+.d.tu{border-color:transparent}.d.tu>span:first-child,.d.tu.finde>span:first-child{color:#fff}.d.tu .t.e{color:#fff}.d.tu .t.f{color:#ffd98a}
+.d.tu.fes{box-shadow:inset 0 0 0 3px #f2b035}.d.tu.fes>span:first-child{color:#ffd98a}
+.d.tu.hoy>span:first-child,.d.vaca.hoy>span:first-child{background:#fff;color:#0c0d10}
+.d.tu .pts i,.d.tu .pp i{box-shadow:0 0 0 1.5px #0c0d10}
+.d.vaca{background:repeating-linear-gradient(135deg,#2b2333 0,#2b2333 7px,#17121d 7px,#17121d 14px);border-color:#6b5c78}
+.mini .tu{color:#fff}
 h4{margin:0 0 8px;font:700 16px/1.2 var(--cond);letter-spacing:.06em;text-transform:uppercase}
 .turs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:8px}
 .tur{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}.tur h4{margin:0}.tur>.soft{font-size:14px;margin-bottom:8px}
@@ -141,8 +149,8 @@ dialog h2::first-letter{text-transform:uppercase}
 }
 @media(min-width:760px) and (max-width:980px){.dos{display:block}.dos>*+*{margin-top:28px}#anioV{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(min-width:981px){#selec{position:static;margin:0 0 14px}}
-@media(max-width:759px){.d em{top:auto;bottom:4px;right:4px;font-size:11px;line-height:14px;padding:0 3px}}
-@media(min-width:760px){.turs{grid-template-columns:repeat(4,minmax(0,1fr))}.igual{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:20px}.d em{font-size:13px;right:7px;top:10px}}
+@media(max-width:759px){.d em{right:6px;top:auto;bottom:3px;font-size:13px}.d s{display:inline}.d u{display:none}.d.tu>span:first-child,.d.vaca>span:first-child{font-size:15px}}
+@media(min-width:760px){.turs{grid-template-columns:repeat(4,minmax(0,1fr))}.igual{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:20px}}
 
 </style>
 </head>
@@ -204,7 +212,7 @@ dialog h2::first-letter{text-transform:uppercase}
   <h3 style="margin-top:24px">Mi cuenta</h3><p id="yoTxt" style="margin-bottom:12px"></p><div class="fila"><button class="b" id="miClave">Cambiar contraseña</button><button class="b" id="salir">Salir</button></div><div id="apple" style="margin-top:26px"><h3>Calendario de Apple</h3>
    <div id="apSi"><p class="soft" style="margin-bottom:12px">Tus turnos, vacaciones, eventos y festivos en el Calendario del iPhone. Los cambios llegan solos, con algo de retraso.</p><div class="fila"><a class="b rojo" id="apAbre">Añadir a mi iPhone</a><button class="b" id="apCopia">Copiar enlace</button></div></div>
    <form id="fApple" novalidate style="margin-top:16px"><label class="campo">Dirección de Apps Script<input id="apUrl" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/…/exec"></label><p class="err" id="apErr" role="alert"></p><button class="b">Guardar dirección</button></form></div>
-   <p class="soft" style="margin-top:16px">Versión 1.1</p></div></div>
+   <p class="soft" style="margin-top:16px">Versión 1.2</p></div></div>
 </section>
 </main>
 
@@ -547,19 +555,31 @@ dialog h2::first-letter{text-transform:uppercase}
   };
   let vista = "calendario", H = /* @__PURE__ */ new Date(), ca = H.getFullYear(), cm = H.getMonth(), modo = "mes", va = cm === 11 ? ca + 1 : ca, vm = cm === 11 ? 0 : cm, ea = va, quien = "", sel = null, tl = lunes(hoy());
   document.querySelectorAll(".sem").forEach((s) => s.innerHTML = "LMXJVSD".split("").map((x) => "<span>" + x + "</span>").join(""));
+  const CT = { m: "#1f66b5", d: "#1b7f5c", t: "#7038b8", f: "#b84a22" }, LT = { m: "Mañana", d: "Mediodía", t: "Tarde", f: "Finde" };
+  const misT = (d, x) => {
+    if (x.gente.some((p) => p.id === yo().id)) return "v";
+    const t = [];
+    for (const e of turnosDia(d)) if (e.q === yo().id && !t.includes(e.t)) t.push(e.t);
+    return t;
+  };
+  const fondoT = (t) => t === "v" || !t.length ? "" : "background:" + (t.length > 1 ? "linear-gradient(135deg," + t.map((x, i) => CT[x] + " " + i * 100 / t.length + "%," + CT[x] + " " + (i + 1) * 100 / t.length + "%").join(",") + ")" : CT[t[0]]) + ";";
+  const ponT = (t) => t === "v" ? "<em><s>V</s><u>Vacaciones</u></em>" : t.length ? "<em><s>".concat(t.map((x) => CORTO[x]).join("+"), "</s><u>").concat(t.map((x) => LT[x]).join(" y "), "</u></em>") : "";
   function celdas(a, m, q, o) {
     const hueco = (new Date(a, m, 1).getDay() + 6) % 7, n = new Date(a, m + 1, 0).getDate();
     let h = "";
     const H2 = hoy();
     for (let i = 1; i <= n; i++) {
       const d = iso(a, m, i), x = q[d] || { ev: [], gente: [] }, c = ["d"];
+      mt = o.tur ? misT(d, x) : [];
+      if (mt === "v") c.push("vaca");
+      else if (mt.length) c.push("tu");
       if (finde(d)) c.push("finde");
       if (x.fes) c.push("fes");
       if (d === H2) c.push("hoy");
       if (o.de && x.gente.some((p) => p.id === o.de)) c.push("mio");
       if (o.sel && d >= o.sel[0] && d <= o.sel[1]) c.push("sel");
-      const g = x.gente, voz = largo(d) + (x.fes ? ", festivo: " + x.fes.titulo : "") + x.ev.map((e) => ", " + e.titulo).join("") + (g.length ? ", de vacaciones: " + g.map((p) => p.nombre).join(", ") : "");
-      h += '<button class="'.concat(c.join(" "), '" data-d="').concat(d, '" aria-label="').concat(esc(voz), '"').concat(o.sel ? ' aria-pressed="'.concat(c.includes("sel"), '"') : "", ' style="').concat(i === 1 && hueco ? "grid-column-start:" + (hueco + 1) + ";" : "").concat(o.de ? "--yo:" + ((per(o.de) || {}).color || "") : "", '"><span>').concat(i, "</span>") + (o.tur ? ((t) => t ? "<em>".concat(t, "</em>") : "")(turnosDia(d).filter((e) => e.q === yo().id).map((e) => CORTO[e.t]).join("+")) : "") + (x.fes ? '<span class="t f">'.concat(esc(x.fes.titulo), "</span>") : "") + x.ev.slice(0, 2).map((e) => '<span class="t e">'.concat(esc(e.titulo), "</span>")).join("") + (g.length || x.ev.length ? '<span class="pts">' + (x.ev.length ? '<i class="ev"></i>' : "") + g.map((p) => '<i style="background:'.concat(esc(p.color), '"></i>')).join("") + "</span>" : "") + (g.length ? '<span class="pp">' + g.map((p) => '<i style="background:'.concat(esc(p.color), '">').concat(esc(p.nombre), "</i>")).join("") + "</span>" : "") + "</button>";
+      const g = x.gente, voz = largo(d) + (mt === "v" ? "" : mt.map((t) => ", " + TUR[t]).join("")) + (x.fes ? ", festivo: " + x.fes.titulo : "") + x.ev.map((e) => ", " + e.titulo).join("") + (g.length ? ", de vacaciones: " + g.map((p) => p.nombre).join(", ") : "");
+      h += '<button class="'.concat(c.join(" "), '" data-d="').concat(d, '" aria-label="').concat(esc(voz), '"').concat(o.sel ? ' aria-pressed="'.concat(c.includes("sel"), '"') : "", ' style="').concat(i === 1 && hueco ? "grid-column-start:" + (hueco + 1) + ";" : "").concat(o.de ? "--yo:" + ((per(o.de) || {}).color || "") + ";" : "").concat(fondoT(mt), '"><span>').concat(i, "</span>") + ponT(mt) + (x.fes ? '<span class="t f">'.concat(esc(x.fes.titulo), "</span>") : "") + x.ev.slice(0, 2).map((e) => '<span class="t e">'.concat(esc(e.titulo), "</span>")).join("") + (g.length || x.ev.length ? '<span class="pts">' + (x.ev.length ? '<i class="ev"></i>' : "") + g.map((p) => '<i style="background:'.concat(esc(p.color), '"></i>')).join("") + "</span>" : "") + (g.length ? '<span class="pp">' + g.map((p) => '<i style="background:'.concat(esc(p.color), '">').concat(esc(p.nombre), "</i>")).join("") + "</span>" : "") + "</button>";
     }
     return h;
   }
@@ -586,15 +606,15 @@ dialog h2::first-letter{text-transform:uppercase}
         const h = (new Date(ca, m, 1).getDay() + 6) % 7, t = new Date(ca, m + 1, 0).getDate();
         let s = "";
         for (let i = 1; i <= t; i++) {
-          const x = q[iso(ca, m, i)] || { ev: [], gente: [] }, g = x.gente;
-          s += '<i class="'.concat(x.fes ? "f" : x.ev.length ? "e" : "", '" style="').concat(i === 1 && h ? "grid-column-start:" + (h + 1) + ";" : "").concat(g.length ? "border-image:linear-gradient(90deg," + g.map((p, k) => esc(p.color) + " " + k * 100 / g.length + "%," + esc(p.color) + " " + (k + 1) * 100 / g.length + "%").join(",") + ") 1;border-bottom-width:3px" : "", '">').concat(i, "</i>");
+          const x = q[iso(ca, m, i)] || { ev: [], gente: [] }, g = x.gente, mt2 = misT(iso(ca, m, i), x);
+          s += '<i class="'.concat(x.fes ? "f" : x.ev.length ? "e" : mt2.length && mt2 !== "v" ? "tu" : "", '" style="').concat(x.fes || x.ev.length ? "" : fondoT(mt2)).concat(i === 1 && h ? "grid-column-start:" + (h + 1) + ";" : "").concat(g.length ? "border-image:linear-gradient(90deg," + g.map((p, k) => esc(p.color) + " " + k * 100 / g.length + "%," + esc(p.color) + " " + (k + 1) * 100 / g.length + "%").join(",") + ") 1;border-bottom-width:3px" : "", '">').concat(i, "</i>");
         }
         return '<button class="mini" data-m="'.concat(m, '" aria-label="Ver ').concat(n, '"><b>').concat(n[0].toUpperCase() + n.slice(1), "</b><div>").concat(s, "</div></button>");
       }).join("");
       return;
     }
     $("cMes").innerHTML = celdas(ca, cm, q, { tur: true });
-    $("cLey").innerHTML = (D.turnos.length ? "<span><em>M</em>Mañana</span><span><em>MD</em>Mediodía</span><span><em>T</em>Tarde</span><span><em>FS</em>Fin de semana</span>" : "") + '<span><i style="background:var(--fes)"></i>Festivo</span><span><i style="background:var(--mag);border-radius:2px"></i>Evento</span>' + D.personas.map((p) => "<span>".concat(punto(p)).concat(esc(p.nombre), "</span>")).join("");
+    $("cLey").innerHTML = (D.turnos.length ? ["m", "d", "t", "f"].map((t) => '<span><b style="background:'.concat(CT[t], '">').concat(CORTO[t], "</b>").concat(TUR[t], "</span>")).join("") : "") + '<span><i style="background:var(--fes)"></i>Festivo</span><span><i style="background:var(--mag);border-radius:2px"></i>Evento</span>' + D.personas.map((p) => "<span>".concat(punto(p)).concat(esc(p.nombre), "</span>")).join("");
     const pre = iso(ca, cm, 1).slice(0, 7), ini = pre + "-01", fin = iso(ca, cm, new Date(ca, cm + 1, 0).getDate()), f = festivos(ca), l = [];
     for (const d in f) if (d.startsWith(pre)) l.push([d, 1, '<div class="festivo"><span class="f">'.concat(corto(d), '</span><span class="c"><b>').concat(esc(f[d].titulo), "</b><small>Festivo</small></span></div>")]);
     for (const e of eventos(ca)) {
@@ -630,7 +650,7 @@ dialog h2::first-letter{text-transform:uppercase}
       for (const d of ds) for (const e of T[d]) if (e.t === t && fuera(e.q, "dia", d)) (h[e.q] = h[e.q] || []).push(d);
       for (const q in h) n.push('<small class="hueco">Sin cubrir '.concat(h[q].map((d) => DS[fec(d).getDay()] + " " + fec(d).getDate()).join(", "), ": ").concat(esc(nom(q)), " de vacaciones</small>"));
       const mio = ds.some((d) => T[d].some((e) => e.t === t && e.q === y));
-      return '<div class="tur'.concat(mio ? " mia" : "", '"><h4>').concat(TUR[t], '</h4><p class="soft">').concat(t === "f" ? findeDe(tl) ? "Excepción de esta semana" : "Quien va de mediodía" : "Lunes a viernes", "</p>").concat(g.map((o) => '<p class="quien">'.concat(punto(per(o)), "<b>").concat(esc(nom(o)), "</b></p>")).join("") || '<p class="soft">Nadie</p>').concat(n.join(""), "</div>");
+      return '<div class="tur'.concat(mio ? " mia" : "", '" style="border-top:5px solid ').concat(CT[t], '"><h4>').concat(TUR[t], '</h4><p class="soft">').concat(t === "f" ? findeDe(tl) ? "Excepción de esta semana" : "Quien va de mediodía" : "Lunes a viernes", "</p>").concat(g.map((o) => '<p class="quien">'.concat(punto(per(o)), "<b>").concat(esc(nom(o)), "</b></p>")).join("") || '<p class="soft">Nadie</p>').concat(n.join(""), "</div>");
     };
     const lv = entre(tl, suma(tl, 4)), fs = entre(suma(tl, 5), fin), fe = entre(tl, fin).filter((d) => F[d]);
     $("tSem").innerHTML = planDe(tl) ? '<div class="turs">' + caja("m", lv) + caja("d", lv) + caja("t", lv) + caja("f", fs) + "</div>" + (fe.length ? '<p class="fest">Festivo: '.concat(fe.map((d) => DS[fec(d).getDay()] + " " + fec(d).getDate() + ", " + esc(F[d].titulo)).join(" · "), "</p>") : "") : '<p class="nada">'.concat(jefe() ? "Aún no hay turnos. Toca Organizar para repartirlos." : "Aún no se han repartido los turnos.", "</p>");
