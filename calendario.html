@@ -167,6 +167,13 @@ dialog h2::first-letter{text-transform:uppercase}
 .lista .espe{border-style:dashed;border-color:var(--fuerte)}.lista .nega small{color:var(--mal)}
 #vPen .todo .b{margin-left:0}
 @media(min-width:760px){#vPen .lista{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:8px}#vPen .cambio{margin:0}#vPen .todo{grid-column:1/-1;margin:0}}
+/* calendario de todo el equipo */
+.eq{display:block;margin-top:2px}.eq i{display:block;font:700 11.5px/16px var(--cond);font-style:normal;color:#fff;border-radius:4px;padding:0 3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.eq i b{display:none}
+.eq .falta,.ley .falta{background:#17121d;border:1.5px dashed;line-height:13px;color:var(--soft)}.ley .falta{border-color:var(--fuerte);line-height:17px;text-decoration:line-through}
+.d .eq s{display:inline;text-decoration:line-through}
+.eq .vac{background:repeating-linear-gradient(135deg,#3a2f45 0,#3a2f45 5px,#17121d 5px,#17121d 10px)}
+@media(max-width:759px){.equipo .d{padding:3px 2px;min-height:78px}.equipo .d>span:first-child{margin-left:3px;font-size:14px;line-height:18px}}
+@media(min-width:760px){.equipo .d{min-height:118px;padding:6px}.eq i{font-size:16px;line-height:23px;padding:0 6px;border-radius:6px;margin-top:3px}.eq .falta{line-height:20px}.eq i b{display:inline-block;width:25px;font-weight:700;opacity:.85}}
 
 </style>
 </head>
@@ -198,7 +205,7 @@ dialog h2::first-letter{text-transform:uppercase}
   <button type="button" class="enlace" id="aVolver">Volver</button></form>
 </section>
 <section id="v-calendario" hidden>
- <div class="cab"><h2 id="cTit"></h2><div class="fila"><button class="b fl" id="cAnt" aria-label="Anterior">‹</button><button class="b" id="cHoy">Hoy</button><button class="b fl" id="cSig" aria-label="Siguiente">›</button><button class="b" id="cModo"></button></div></div>
+ <div class="cab"><h2 id="cTit"></h2><div class="fila"><button class="b fl" id="cAnt" aria-label="Anterior">‹</button><button class="b" id="cHoy">Hoy</button><button class="b fl" id="cSig" aria-label="Siguiente">›</button><button class="b" id="cModo"></button><button class="b" id="cEq" hidden></button></div></div>
  <div class="dos" id="mesV"><div><div class="sem" aria-hidden="true"></div><div class="mes" id="cMes"></div><div class="ley" id="cLey"></div></div><div><h3>Este mes</h3><div class="lista" id="cLista"></div></div></div>
  <div id="anioV" hidden></div>
 </section>
@@ -229,7 +236,7 @@ dialog h2::first-letter{text-transform:uppercase}
   <h3 style="margin-top:24px">Mi cuenta</h3><p id="yoTxt" style="margin-bottom:12px"></p><div class="fila"><button class="b" id="miClave">Cambiar contraseña</button><button class="b" id="salir">Salir</button></div><div id="apple" style="margin-top:26px"><h3>Calendario de Apple</h3>
    <div id="apSi"><p class="soft" style="margin-bottom:12px">Tus turnos, vacaciones, eventos y festivos en el Calendario del iPhone. Los cambios llegan solos, con algo de retraso.</p><div class="fila"><a class="b rojo" id="apAbre">Añadir a mi iPhone</a><button class="b" id="apCopia">Copiar enlace</button></div></div>
    <form id="fApple" novalidate style="margin-top:16px"><label class="campo">Dirección de Apps Script<input id="apUrl" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://script.google.com/…/exec"></label><p class="err" id="apErr" role="alert"></p><button class="b">Guardar dirección</button></form></div>
-   <p class="soft" style="margin-top:16px">Versión 1.5</p></div></div>
+   <p class="soft" style="margin-top:16px">Versión 1.6</p></div></div>
 </section>
 </main>
 
@@ -599,6 +606,12 @@ dialog h2::first-letter{text-transform:uppercase}
   const leyT = () => D.turnos.length ? ["m", "d", "t", "f"].map((t) => '<span><b style="background:'.concat(CT[t], '">').concat(CORTO[t], "</b>").concat(TUR[t], "</span>")).join("") : "";
   const fondoT = (t) => t === "v" || !t.length ? "" : "background:" + (t.length > 1 ? "linear-gradient(135deg," + t.map((x, i) => CT[x] + " " + i * 100 / t.length + "%," + CT[x] + " " + (i + 1) * 100 / t.length + "%").join(",") + ")" : CT[t[0]]) + ";";
   const ponT = (t) => t === "v" ? "<em><s>V</s><u>Vacaciones</u></em>" : t.length ? "<em><s>".concat(t.map((x) => CORTO[x]).join("+"), "</s><u>").concat(t.map((x) => LT[x]).join(" y "), "</u></em>") : "";
+  const tengoT = () => D.turnos.some((p) => (p.orden || []).some((x) => x.split(":")[0] === yo().id)) || D.cambios.some((c) => c.estado === "aceptado" && (c.a === yo().id || c.de === yo().id));
+  const verEq = () => D.turnos.length > 0 && (!tengoT() || !!ls.get("equipo"));
+  const filasT = (d, x) => {
+    const T = turnosDia(d), v = (i) => x.gente.some((p) => p.id === i);
+    return '<span class="eq">' + T.map((e) => v(e.q) ? '<i class="falta" style="border-color:'.concat(CT[e.t], '"><b>').concat(CORTO[e.t], "</b><s>").concat(esc(nom(e.q)), "</s></i>") : '<i style="background:'.concat(CT[e.t], '"><b>').concat(CORTO[e.t], "</b>").concat(esc(nom(e.q)), "</i>")).join("") + x.gente.filter((p) => !T.some((e) => e.q === p.id)).map((p) => '<i class="vac"><b>V</b>'.concat(esc(p.nombre), "</i>")).join("") + "</span>";
+  };
   function celdas(a, m, q, o) {
     const hueco = (new Date(a, m, 1).getDay() + 6) % 7, n = new Date(a, m + 1, 0).getDate();
     let h = "";
@@ -613,8 +626,8 @@ dialog h2::first-letter{text-transform:uppercase}
       if (o.de && x.gente.some((p) => p.id === o.de)) c.push("mio");
       if (o.de && x.pid.some((p) => p.id === o.de)) c.push("pide");
       if (o.sel && o.sel.includes(d)) c.push("sel");
-      const g = x.gente, voz = largo(d) + (mt === "v" ? debajo : mt).map((t) => ", " + TUR[t]).join("") + (x.fes ? ", festivo: " + x.fes.titulo : "") + x.ev.map((e) => ", " + e.titulo).join("") + (g.length ? ", de vacaciones: " + g.map((p) => p.nombre).join(", ") : "") + (x.pid.length ? ", vacaciones sin aceptar: " + x.pid.map((p) => p.nombre).join(", ") : "");
-      h += '<button class="'.concat(c.join(" "), '" data-d="').concat(d, '" aria-label="').concat(esc(voz), '"').concat(o.sel ? ' aria-pressed="'.concat(c.includes("sel"), '"') : "", ' style="').concat(i === 1 && hueco ? "grid-column-start:" + (hueco + 1) + ";" : "").concat(o.de ? "--yo:" + ((per(o.de) || {}).color || "") + ";" : "").concat(mt === "v" ? rayasT(debajo) : fondoT(mt), '"><span>').concat(i, "</span>") + (c.includes("pide") ? "<em><s>P</s><u>Pendiente</u></em>" : ponT(mt)) + (x.fes ? '<span class="t f">'.concat(esc(x.fes.titulo), "</span>") : "") + x.ev.slice(0, 2).map((e) => '<span class="t e">'.concat(esc(e.titulo), "</span>")).join("") + (g.length || x.pid.length || x.ev.length ? '<span class="pts">' + (x.ev.length ? '<i class="ev"></i>' : "") + g.map((p) => '<i style="background:'.concat(esc(p.color), '"></i>')).join("") + x.pid.map((p) => '<i class="esp" style="border-color:'.concat(esc(p.color), '"></i>')).join("") + "</span>" : "") + (g.length || x.pid.length ? '<span class="pp">' + g.map((p) => '<i style="background:'.concat(esc(p.color), '">').concat(esc(p.nombre), "</i>")).join("") + x.pid.map((p) => '<i class="esp" style="border-color:'.concat(esc(p.color), '">').concat(esc(p.nombre), "</i>")).join("") + "</span>" : "") + "</button>";
+      const g = o.eq ? [] : x.gente, voz = largo(d) + (o.eq ? turnosDia(d).map((e) => ", " + TUR[e.t] + ": " + nom(e.q)).join("") : (mt === "v" ? debajo : mt).map((t) => ", " + TUR[t]).join("")) + (x.fes ? ", festivo: " + x.fes.titulo : "") + x.ev.map((e) => ", " + e.titulo).join("") + (x.gente.length ? ", de vacaciones: " + x.gente.map((p) => p.nombre).join(", ") : "") + (x.pid.length ? ", vacaciones sin aceptar: " + x.pid.map((p) => p.nombre).join(", ") : "");
+      h += '<button class="'.concat(c.join(" "), '" data-d="').concat(d, '" aria-label="').concat(esc(voz), '"').concat(o.sel ? ' aria-pressed="'.concat(c.includes("sel"), '"') : "", ' style="').concat(i === 1 && hueco ? "grid-column-start:" + (hueco + 1) + ";" : "").concat(o.de ? "--yo:" + ((per(o.de) || {}).color || "") + ";" : "").concat(mt === "v" ? rayasT(debajo) : fondoT(mt), '"><span>').concat(i, "</span>") + (c.includes("pide") ? "<em><s>P</s><u>Pendiente</u></em>" : ponT(mt)) + (x.fes ? '<span class="t f">'.concat(esc(x.fes.titulo), "</span>") : "") + x.ev.slice(0, 2).map((e) => '<span class="t e">'.concat(esc(e.titulo), "</span>")).join("") + (o.eq ? filasT(d, x) : "") + (g.length || x.pid.length || x.ev.length ? '<span class="pts">' + (x.ev.length ? '<i class="ev"></i>' : "") + g.map((p) => '<i style="background:'.concat(esc(p.color), '"></i>')).join("") + x.pid.map((p) => '<i class="esp" style="border-color:'.concat(esc(p.color), '"></i>')).join("") + "</span>" : "") + (g.length || x.pid.length ? '<span class="pp">' + g.map((p) => '<i style="background:'.concat(esc(p.color), '">').concat(esc(p.nombre), "</i>")).join("") + x.pid.map((p) => '<i class="esp" style="border-color:'.concat(esc(p.color), '">').concat(o.eq ? "Pide: " : "").concat(esc(p.nombre), "</i>")).join("") + "</span>" : "") + "</button>";
     }
     return h;
   }
@@ -639,6 +652,7 @@ dialog h2::first-letter{text-transform:uppercase}
     $("cModo").textContent = mes ? "Ver año" : "Ver mes";
     $("mesV").hidden = !mes;
     $("anioV").hidden = mes;
+    if (!mes) $("cEq").hidden = true;
     if (!mes) {
       $("anioV").innerHTML = MES.map((n, m) => {
         const h = (new Date(ca, m, 1).getDay() + 6) % 7, t = new Date(ca, m + 1, 0).getDate();
@@ -651,8 +665,12 @@ dialog h2::first-letter{text-transform:uppercase}
       }).join("");
       return;
     }
-    $("cMes").innerHTML = celdas(ca, cm, q, { tur: true });
-    $("cLey").innerHTML = leyT() + '<span><i style="background:var(--fes)"></i>Festivo</span><span><i style="background:var(--mag);border-radius:2px"></i>Evento</span>' + D.personas.map((p) => "<span>".concat(punto(p)).concat(esc(p.nombre), "</span>")).join("");
+    const eq = verEq();
+    $("cEq").hidden = !mes || !D.turnos.length || !tengoT();
+    $("cEq").textContent = eq ? "Mis turnos" : "Ver equipo";
+    $("cMes").className = eq ? "mes equipo" : "mes";
+    $("cMes").innerHTML = celdas(ca, cm, q, eq ? { eq: true } : { tur: true });
+    $("cLey").innerHTML = leyT() + (eq ? '<span><b class="falta">M</b>De vacaciones, sin cubrir</span>' : "") + '<span><i style="background:var(--fes)"></i>Festivo</span><span><i style="background:var(--mag);border-radius:2px"></i>Evento</span>' + (eq ? "" : D.personas.map((p) => "<span>".concat(punto(p)).concat(esc(p.nombre), "</span>")).join(""));
     const pre = iso(ca, cm, 1).slice(0, 7), ini = pre + "-01", fin = iso(ca, cm, new Date(ca, cm + 1, 0).getDate()), f = festivos(ca), l = [];
     for (const d in f) if (d.startsWith(pre)) l.push([d, 1, '<div class="festivo"><span class="f">'.concat(corto(d), '</span><span class="c"><b>').concat(esc(f[d].titulo), "</b><small>Festivo</small></span></div>")]);
     for (const e of eventos(ca)) {
@@ -804,6 +822,10 @@ dialog h2::first-letter{text-transform:uppercase}
       ca = d.getFullYear();
       cm = d.getMonth();
     } else ca += n;
+    pinta();
+  };
+  $("cEq").onclick = () => {
+    ls.set("equipo", verEq() ? null : 1);
     pinta();
   };
   $("cAnt").onclick = () => mueve(-1);
