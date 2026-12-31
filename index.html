@@ -381,7 +381,14 @@
 import { doc, onSnapshot, collection, setDoc, updateDoc, serverTimestamp, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { crearInsignia, siguienteLogroClases, umbralClases, NIVELES, nivelDe, persona, cosa, nombreBonito, quienReacciona, textoRondasEmom, opcionesEjercicios, formatoEjercicio, porRondaEmom } from "./comun.js?v=20261127";
 import { db, hoy, ayer, fijarFechaRegistro, fechaRegistro, TIPOS, catDe, grupoDe, textoGrupo, sinAcabar, valorSinAcabar, repsSinAcabar, tipoSinPodio, textoEjercicios, UNIDADES_EMOM, formatearValor, SENSACIONES, crearEmoji, clasificacionDe, MATERIAL, textoPesos, CLASES, categoriasDe, soloOpen, sinPodio, idWod, claseInicial, recordarClase, ponerColorClase, crearPestanas, claseDe, idResultado, idCierre, PUNTOS, fmtPuntos } from "./comun.js?v=20261127";
-import { escucharCuenta, montarAcceso, guardarNombre, salir, sumarRegistro } from "./cuenta.js?v=20261127";
+import { escucharCuenta, montarAcceso, guardarNombre, salir, sumarRegistro, auth } from "./cuenta.js?v=20261127";
+import { sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+// Firebase a veces se queda con un "pase" de sesión antiguo (de antes de verificar el email) y entonces
+// la base de datos no deja leer el WOD ni guardar. Se pide uno nuevo y se reintenta.
+async function refrescarSesion() {
+  try { const u = auth.currentUser; if (!u) return null; await u.reload().catch(() => {}); const t = await u.getIdTokenResult(true); return t.claims; }
+  catch (e) { console.warn("No se ha podido renovar la sesión", e); return null; }
+}
 import { montarMenu } from "./menu.js?v=20261127";
 import { NOMBRE_BOX, COACH_EMAIL } from "./config.js?v=20261127";
 
@@ -767,11 +774,12 @@ function ponerTipo(t) {
 }
 
 // Si el coach ha configurado el WOD, se preselecciona su tipo de puntuación
-let dejarWod = null;
+let dejarWod = null, reintentoWod = false;
 function escucharWod() {
   if (dejarWod) dejarWod();
   wod = null; $("enviar").disabled = true;
   dejarWod = onSnapshot(doc(db, "wods", idWod(clase)), (snap) => {
+  if (!snap.metadata.fromCache) reintentoWod = false;
   wod = snap.exists() ? snap.data() : null;
   pintarRondasSel();
   const nombreWod = wod && wod.nombre && !wod.nombre.endsWith(" del día") ? ` · ${wod.nombre}` : "";
@@ -785,7 +793,22 @@ function escucharWod() {
   $("error").textContent = "";
   $("wodDesc").textContent = wod?.descripcion || "";
   $("wodDesc").hidden = !wod?.descripcion;
-  }, () => { $("wodNombre").textContent = `${CLASES[clase].nombre} de ${modoAyer ? "ayer" : "hoy"}`; $("sinWod").hidden = false; $("enviar").disabled = true; });
+  }, async (err) => {
+    console.warn("No se puede leer el WOD", err);
+    // Sin permiso: casi siempre es la sesión antigua. Se renueva una vez y se vuelve a escuchar
+    if (err?.code === "permission-denied" && !reintentoWod) { reintentoWod = true; await refrescarSesion(); return escucharWod(); }
+    wod = null;
+    $("wodNombre").textContent = `${CLASES[clase].nombre} de ${modoAyer ? "ayer" : "hoy"}`; $("sinWod").hidden = false; $("enviar").disabled = true;
+    if (err?.code === "permission-denied") avisoSesion();
+  });
+}
+// Si ni con la sesión renovada deja, se explica qué pasa (email sin verificar) en vez de "no hay WOD"
+async function avisoSesion() {
+  const c = await refrescarSesion();
+  if (c && c.email_verified === false) {
+    $("sinWod").textContent = "Tu email todavía no está verificado y por eso no puedes registrar. Abre el enlace que te enviamos por email (mira en spam) y vuelve a entrar.";
+    if (auth.currentUser) sendEmailVerification(auth.currentUser).catch(() => {});
+  } else $("sinWod").textContent = "No se puede leer el WOD de hoy. Sal de tu cuenta (Perfil → Salir), vuelve a entrar y prueba otra vez.";
 }
 
 // Elegir clase (WOD, Hyrox o Funcional); el QR de la pantalla ya trae la clase en el enlace
@@ -940,7 +963,7 @@ $("formulario").addEventListener("submit", async (e) => {
     try { localStorage.setItem("wod-sexo", sexo); } catch {}
     if (ficha?.sexo !== sexo) updateDoc(doc(db, "usuarios", user.uid), { sexo }).catch(() => {});
     const id = idResultado(clase, user.uid);
-    await setDoc(doc(db, "resultados", id), {
+    const guardar = () => setDoc(doc(db, "resultados", id), {
       uid: user.uid, nombre, clase, categoria, sexo, tipo, valor, fecha: fechaRegistro(), ...(modoAyer ? { tarde: true } : {}),
       creado: miDoc?.creado || serverTimestamp(),
       ...(miDoc ? { editado: serverTimestamp() } : {}),
@@ -950,6 +973,14 @@ $("formulario").addEventListener("submit", async (e) => {
       ...(valor === 1 && tipo === "emom" ? { rondas: rondasEmom || 0, ...(wod?.rondas ? { rondasTotal: wod.rondas } : {}) } : {}),
       ...(faltan?.length ? { faltan } : {})
     });
+    // Si la base de datos no deja, se renueva la sesión y se reintenta una vez
+    try { await guardar(); }
+    catch (e1) {
+      if (e1?.code !== "permission-denied") throw e1;
+      const c = await refrescarSesion();
+      if (c && c.email_verified === false) { const e2 = new Error("sin verificar"); e2.code = "sin-verificar"; throw e2; }
+      await guardar();
+    }
     const ref = { id };
     const eraNuevo = !miDoc;
     // Los puntos por registrar se suman al momento (una vez por clase y día)
@@ -968,8 +999,10 @@ $("formulario").addEventListener("submit", async (e) => {
     seguirMiPosicion({ id: ref.id, nombre, clase, categoria, sexo, tipo, valor, ...(pesos ? { pesos } : {}), ...(ejercicios?.length ? { ejercicios } : {}) });
   } catch (err) {
     console.error(err);
-    $("error").textContent = err?.code === "permission-denied"
-      ? "No se ha podido guardar: puede que el día ya esté cerrado o que el WOD haya cambiado. Recarga la página."
+    $("error").textContent = err?.code === "sin-verificar"
+      ? "Tu email todavía no está verificado. Abre el enlace que te enviamos por email (mira en spam), vuelve a entrar y envía otra vez."
+      : err?.code === "permission-denied"
+      ? "No se ha podido guardar. Sal de tu cuenta (Perfil → Salir), vuelve a entrar y envíalo otra vez. Si sigue sin dejar, avisa al coach."
       : "No se ha podido enviar. Inténtalo de nuevo.";
   } finally {
     $("enviar").disabled = !wod || diaCerrado;
