@@ -2,7 +2,7 @@ name: Recap del año (AimHarder)
 
 on:
   schedule:
-    - cron: "47 * * * *"   # cada hora hasta terminar (luego se pueden borrar estas 2 líneas)
+    - cron: "2 * * * *"   # cada hora, antes de la sincronización de clases (y 17). Al terminar se pueden borrar estas 2 líneas
   workflow_dispatch:
     inputs:
       prueba:
