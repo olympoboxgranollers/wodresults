@@ -1,0 +1,30 @@
+name: Recap del año (AimHarder)
+
+on:
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Solo prueba (lee 3 socios y no publica nada)"
+        type: boolean
+        default: false
+
+# Comparte grupo con la sincronización: nunca van a la vez (el token de AimHarder cambia en cada uso)
+concurrency:
+  group: aimharder
+  cancel-in-progress: false
+
+jobs:
+  recap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --loglevel=error
+      - run: node recap.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          AIMHARDER_REFRESH_TOKEN: ${{ secrets.AIMHARDER_REFRESH_TOKEN }}
+          PRUEBA: ${{ inputs.prueba && 'true' || 'false' }}
