@@ -35,7 +35,7 @@ const VERSION = 2;   // si cambian las estadísticas, se sube y se vuelven a cal
 // Fecha de alta: AimHarder la puede llamar de varias formas; se usa la primera que exista
 const CAMPOS_ALTA = ["registration_date", "register_date", "registered_at", "signup_date", "sign_up_date", "created_at", "creation_date", "date_created", "created", "start_date", "alta", "fecha_alta", "join_date", "joined_at"];
 const fechaDe = (v) => { const m = String(v ?? "").match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : null; };
-const altaDe = (c) => { for (const k of CAMPOS_ALTA) { const f = fechaDe(c[k]) || fechaDe(c.class_data?.[k]); if (f) return f; } return null; };
+const altaDe = (c) => { if (c.alta && fechaDe(c.alta)) return fechaDe(c.alta); for (const k of CAMPOS_ALTA) { const f = fechaDe(c[k]) || fechaDe(c.class_data?.[k]); if (f) return f; } return null; };
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const masVeces = (m) => [...m].sort((a, b) => b[1] - a[1])[0] || [null, 0];
@@ -106,17 +106,27 @@ async function principal() {
   const refresh = semilla && (!priv.refresh || priv.semillaHash !== semillaHash) ? semilla : priv.refresh;
   if (!refresh) throw new Error("Falta el token de AimHarder.");
   const aim = crearAim();
-  const t = await aim.renovar(refresh);
-  // El token cambia en cada uso: se guarda al momento (igual que la sincronización)
-  if (t.refresh) console.log(`::add-mask::${t.refresh}`);
-  const patch = { refresh: t.refresh, refreshCaduca: t.caduca, semillaHash, renovado: new Date().toISOString() };
-  for (let i = 0; i < 5; i++) {
-    try { await privadoAim.set(patch, { mergeFields: Object.keys(patch) }); break; }
-    catch (e) { if (i === 4) throw e; await new Promise((r) => setTimeout(r, 1500 * (i + 1))); }
-  }
-
-  const clientes = (await aim.todas("/clients")).filter((c) => !c.deactivation_date);
   const prog = (await progreso.get()).data() || {};
+  // Si AimHarder no deja ni empezar (sin cupo), se publica igualmente lo que ya está leído, con la lista de socios guardada
+  let clientes = null, sinCupoAlEmpezar = false;
+  try {
+    const t = await aim.renovar(refresh);
+    // El token cambia en cada uso: se guarda al momento (igual que la sincronización)
+    if (t.refresh) console.log(`::add-mask::${t.refresh}`);
+    const patch = { refresh: t.refresh, refreshCaduca: t.caduca, semillaHash, renovado: new Date().toISOString() };
+    for (let i = 0; i < 5; i++) {
+      try { await privadoAim.set(patch, { mergeFields: Object.keys(patch) }); break; }
+      catch (e) { if (i === 4) throw e; await new Promise((r) => setTimeout(r, 1500 * (i + 1))); }
+    }
+    clientes = (await aim.todas("/clients")).filter((c) => !c.deactivation_date);
+  } catch (e) {
+    if (!e.sinCupo) throw e;
+    sinCupoAlEmpezar = true;
+    clientes = prog.clientes || [];
+    console.log(`AimHarder sin cupo ahora mismo: se publica lo que ya está leído (${clientes.length} socios guardados) y se sigue en la próxima ejecución.`);
+  }
+  // Lista mínima de socios para poder publicar aunque AimHarder no responda (documento privado)
+  const guardados = clientes.map((c) => ({ id: c.id, name: c.name || "", first_surname: c.first_surname || "", second_surname: c.second_surname || "", alta: altaDe(c) || c.alta || null }));
   const hechos = { ...(prog.hechos || {}) };   // id de cliente -> estadísticas (o null si no vino en el año)
   const altas = { ...(prog.altas || {}) };     // id de cliente -> fecha de alta (primera reserva si AimHarder no da la fecha)
   const hecho = (c) => { const h = hechos[String(c.id)]; return h === null || (h?.v === VERSION && (altaDe(c) || altas[String(c.id)])); };
@@ -127,8 +137,8 @@ async function principal() {
   console.log(`Año ${ANIO} · clientes activos: ${clientes.length} · ya hechos: ${clientes.length - pendientes.length} · por hacer: ${pendientes.length}`);
 
   const corte = `${ANIO - 1}-11-01`;   // reservas hechas antes de esta fecha ya no pueden ser de este año
-  let leidos = 0, parado = false;
-  for (const c of pendientes) {
+  let leidos = 0, parado = sinCupoAlEmpezar;
+  for (const c of sinCupoAlEmpezar ? [] : pendientes) {
     if (prueba && leidos >= 3) break;
     try {
       const id = String(c.id);
@@ -148,7 +158,7 @@ async function principal() {
       console.log(`Aviso: no se ha podido leer un historial (${e.message}).`);
     }
   }
-  if (!prueba) await progreso.set({ hechos, altas, actualizado: new Date().toISOString() }, { merge: true });
+  if (!prueba) await progreso.set({ hechos, altas, ...(sinCupoAlEmpezar ? {} : { clientes: guardados }), actualizado: new Date().toISOString() }, { merge: true });
 
   // ---------- Publicar: un documento por llave de nombre ----------
   // Se publican todos los que ya tienen datos, aunque sean de la versión anterior (les faltarán solo los datos curiosos)
