@@ -31,6 +31,11 @@ export const llave = (t, anio = ANIO) => createHash("sha256").update(`olympo-rec
 const capital = (t) => String(t || "").trim().toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
 
 // ---------- Estadísticas de un año a partir de sus reservas ----------
+const VERSION = 2;   // si cambian las estadísticas, se sube y se vuelven a calcular todos
+// Fecha de alta: AimHarder la puede llamar de varias formas; se usa la primera que exista
+const CAMPOS_ALTA = ["registration_date", "register_date", "registered_at", "signup_date", "sign_up_date", "created_at", "creation_date", "date_created", "created", "start_date", "alta", "fecha_alta", "join_date", "joined_at"];
+const fechaDe = (v) => { const m = String(v ?? "").match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : null; };
+const altaDe = (c) => { for (const k of CAMPOS_ALTA) { const f = fechaDe(c[k]) || fechaDe(c.class_data?.[k]); if (f) return f; } return null; };
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const masVeces = (m) => [...m].sort((a, b) => b[1] - a[1])[0] || [null, 0];
@@ -63,6 +68,17 @@ export function estadisticas(reservas, anio = ANIO) {
     porClase.set(nc, (porClase.get(nc) || 0) + 1);
   }
   const mesTop = meses.indexOf(Math.max(...meses));
+  // Datos curiosos
+  const hora = (b) => Number(String(b.time || "").slice(0, 2));
+  const manana = validas.filter((b) => b.time && hora(b) < 10).length;
+  const tarde = validas.filter((b) => b.time && hora(b) >= 17).length;
+  const perfil = manana > tarde * 1.5 ? "madrugador" : tarde > manana * 1.5 ? "nocturno" : "todoterreno";
+  const temprana = validas.map((b) => String(b.time || "").slice(0, 5)).filter(Boolean).sort()[0] || "";
+  const sabados = validas.filter((b) => new Date(diaMs(b.day)).getUTCDay() === 6).length;
+  const navidad = validas.filter((b) => b.day >= `${anio}-12-24` || b.day <= `${anio}-01-06`).length;
+  let hueco = 0;   // días seguidos sin venir (entre dos clases)
+  for (let i = 1; i < dias.length; i++) hueco = Math.max(hueco, Math.round((diaMs(dias[i]) - diaMs(dias[i - 1])) / 864e5) - 1);
+  const semanasDelAnio = Math.max(1, Math.round((diaMs(dias[dias.length - 1]) - diaMs(dias[0])) / (7 * 864e5)) + 1);
   const [diaFav, diaFavN] = masVeces(porDia), [horaFav, horaFavN] = masVeces(porHora), [claseFav, claseFavN] = masVeces(porClase);
   return {
     clases: validas.length,
@@ -75,6 +91,11 @@ export function estadisticas(reservas, anio = ANIO) {
     horaFavorita: horaFav || "", horaFavoritaVeces: horaFavN,
     claseFavorita: claseFav || "", claseFavoritaVeces: claseFavN,
     primera: validas[0].day, ultima: validas[validas.length - 1].day,
+    horas: validas.length,                                   // 1 clase ≈ 1 hora
+    kcal: validas.length * 500,                              // aproximado
+    perfil, manana, tarde, temprana, sabados, navidad, hueco,
+    mediaSemana: Math.round((validas.length / semanasDelAnio) * 10) / 10,
+    v: VERSION,
   };
 }
 
@@ -97,7 +118,11 @@ async function principal() {
   const clientes = (await aim.todas("/clients")).filter((c) => !c.deactivation_date);
   const prog = (await progreso.get()).data() || {};
   const hechos = { ...(prog.hechos || {}) };   // id de cliente -> estadísticas (o null si no vino en el año)
-  const pendientes = clientes.filter((c) => !(String(c.id) in hechos));
+  const altas = { ...(prog.altas || {}) };     // id de cliente -> fecha de alta (primera reserva si AimHarder no da la fecha)
+  const hecho = (c) => { const h = hechos[String(c.id)]; return h === null || (h?.v === VERSION && (altaDe(c) || altas[String(c.id)])); };
+  const pendientes = clientes.filter((c) => !hecho(c));
+  // Solo nombres de campo (nunca valores) para saber de dónde sale la fecha de alta
+  if (clientes[0]) console.log(`Campos de cliente: ${Object.keys(clientes[0]).join(", ")} · alta desde: ${CAMPOS_ALTA.find((k) => fechaDe(clientes[0][k])) || "primera reserva"}`);
   console.log(`Año ${ANIO} · clientes activos: ${clientes.length} · ya hechos: ${clientes.length - pendientes.length} · por hacer: ${pendientes.length}`);
 
   const corte = `${ANIO - 1}-11-01`;   // reservas hechas antes de esta fecha ya no pueden ser de este año
@@ -105,26 +130,36 @@ async function principal() {
   for (const c of pendientes) {
     if (prueba && leidos >= 3) break;
     try {
-      const rs = await aim.hasta(`/clients/${c.id}/booking-history?order=desc`, (b) => String(b.booking_date || b.day || "") < corte);
-      hechos[String(c.id)] = estadisticas(rs);
+      const id = String(c.id);
+      if (hechos[id]?.v !== VERSION) {
+        const rs = await aim.hasta(`/clients/${c.id}/booking-history?order=desc`, (b) => String(b.booking_date || b.day || "") < corte);
+        hechos[id] = estadisticas(rs);
+      }
+      if (hechos[id] && !altaDe(c) && !altas[id]) {
+        let n = 0;   // solo la primera reserva de su historia (una petición)
+        const primera = await aim.hasta(`/clients/${c.id}/booking-history?order=asc`, () => n++ >= 1);
+        altas[id] = [primera[0]?.day, hechos[id].primera].filter(Boolean).sort()[0];
+      }
       leidos++;
-      if (leidos % 20 === 0 && !prueba) await progreso.set({ hechos }, { merge: true });
+      if (leidos % 20 === 0 && !prueba) await progreso.set({ hechos, altas }, { merge: true });
     } catch (e) {
       if (e.sinCupo) { parado = true; break; }
       console.log(`Aviso: no se ha podido leer un historial (${e.message}).`);
     }
   }
-  if (!prueba) await progreso.set({ hechos, actualizado: new Date().toISOString() }, { merge: true });
+  if (!prueba) await progreso.set({ hechos, altas, actualizado: new Date().toISOString() }, { merge: true });
 
   // ---------- Publicar: un documento por llave de nombre ----------
-  const activos = clientes.filter((c) => hechos[String(c.id)]);
+  const activos = clientes.filter((c) => hechos[String(c.id)]?.v === VERSION);
+  const totalBox = activos.reduce((s, c) => s + hechos[String(c.id)].clases, 0);
   const totales = activos.map((c) => hechos[String(c.id)].clases).sort((a, b) => b - a);
   const docs = new Map();   // llave -> lista de resúmenes (varias personas si se llaman igual)
   const pon = (texto, r) => { if (!normal(texto)) return; const k = llave(texto); const l = docs.get(k) || []; if (!l.includes(r)) l.push(r); docs.set(k, l); };
   for (const c of activos) {
     const e = hechos[String(c.id)];
     const puesto = totales.indexOf(e.clases) + 1;
-    const r = { nombre: `${capital(c.name)}${c.first_surname ? " " + capital(c.first_surname).charAt(0) + "." : ""}`, ...e, puesto, de: totales.length, topPct: Math.max(1, Math.ceil((puesto / totales.length) * 100)) };
+    const r = { nombre: `${capital(c.name)}${c.first_surname ? " " + capital(c.first_surname).charAt(0) + "." : ""}`, ...e, puesto, de: totales.length, totalBox,
+      alta: altaDe(c) || altas[String(c.id)] || null, topPct: Math.max(1, Math.ceil((puesto / totales.length) * 100)) };
     const n = normal(c.name), a1 = normal(c.first_surname), a2 = normal(c.second_surname);
     pon(`${n} ${a1} ${a2}`, r);
     pon(`${n} ${a1}`, r);
@@ -137,7 +172,7 @@ async function principal() {
     if (++enLote === 400) { await lote.commit(); lote = db.batch(); enLote = 0; }
   }
   if (enLote) await lote.commit();
-  const faltan = clientes.filter((c) => !(String(c.id) in hechos)).length;
+  const faltan = clientes.filter((c) => !hecho(c)).length;
   console.log(`Leídos ahora: ${leidos} · con clases en ${ANIO}: ${activos.length} · publicados: ${docs.size} · faltan: ${faltan}${parado ? " · parado por el cupo de AimHarder (sigue en la próxima ejecución)" : ""}`);
 }
 

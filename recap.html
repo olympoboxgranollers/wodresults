@@ -42,6 +42,14 @@
   .barras div { background: var(--ol-elev3); border-radius: 5px 5px 2px 2px; min-height: 4px; }
   .barras div.top1 { background: var(--ol-grad); }
   .letras { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-top: 6px; font-size: 11px; color: var(--ol-tenue); text-align: center; }
+  .olympo { margin-top: 14px; text-align: center; }
+  .olympo .n { font-family: var(--ol-display) !important; font-weight: 900; font-style: italic; font-size: 46px; line-height: 1; color: var(--texto); padding-right: .1em; }
+  .olympo .t { color: var(--suave); font-size: 14px; margin-top: 4px; }
+  h2.cur { font-family: var(--ol-display) !important; font-weight: 800; font-size: 20px; margin: 4px 0 12px; text-align: center; }
+  .curiosos { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+  .curiosos li { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 10px; background: var(--ol-elev2); border-radius: 14px; padding: 11px 12px; font-size: 15px; line-height: 1.35; }
+  .curiosos li .e { font-size: 24px; text-align: center; }
+  .curiosos b { color: var(--ol-magenta-texto); }
   .pie { text-align: center; color: var(--suave); font-size: 14px; margin-top: 14px; }
   .otra { display: block; margin: 22px auto 0; background: none; border: 1px solid var(--borde); color: var(--suave); border-radius: 999px; padding: 8px 16px; font-size: 14px; }
   [hidden] { display: none !important; }
@@ -83,6 +91,29 @@ const fecha = (s) => new Date(s + "T12:00:00").toLocaleDateString("es-ES", { day
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 // Cada palabra con la primera letra en mayúscula: "laura GARCÍA" → "Laura García"
 const capital = (t) => String(t || "").replace(/\s+/g, " ").trim().toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+const num = (n) => Number(n).toLocaleString("es-ES");
+const diasDesde = (f) => Math.max(0, Math.round((Date.now() - new Date(f + "T00:00:00").getTime()) / 864e5));
+const fechaLarga = (s) => new Date(s + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
+const PERFIL = {
+  madrugador: ["🌅", "Eres <b>madrugador/a</b>: la mayoría de tus clases fueron antes de las 10"],
+  nocturno: ["🌙", "Eres de <b>tarde-noche</b>: la mayoría de tus clases fueron a partir de las 17"],
+  todoterreno: ["⚡", "Eres <b>todoterreno</b>: igual te vemos por la mañana que por la tarde"],
+};
+function curiosos(p) {
+  if (p.v !== 2) return "";
+  const l = [];
+  l.push(PERFIL[p.perfil] || PERFIL.todoterreno);
+  l.push(["⏱️", `Unas <b>${num(p.horas)} horas</b> entrenando este año`]);
+  l.push(["🥵", `Unas <b>${num(p.kcal)} kcal</b> quemadas (aprox.)`]);
+  l.push(["📅", `De media, <b>${String(p.mediaSemana).replace(".", ",")} clases por semana</b>`]);
+  if (p.temprana && p.temprana < "09:00") l.push(["⏰", `Tu clase más madrugadora: <b>a las ${p.temprana}</b>`]);
+  if (p.sabados) l.push(["🏋️", `<b>${p.sabados} ${p.sabados === 1 ? "sábado" : "sábados"}</b> entrenando en vez de quedarte en la cama`]);
+  if (p.navidad) l.push(["🎄", `<b>${veces(p.navidad)}</b> viniste en Navidades`]);
+  if (p.hueco >= 14) l.push(["🏖️", `Tu descanso más largo: <b>${p.hueco} días</b> sin venir (¡merecido!)`]);
+  else if (p.hueco > 0) l.push(["💪", `Nunca has estado más de <b>${p.hueco} días</b> sin venir`]);
+  if (p.totalBox) l.push(["🤝", `Entre todos, el box hizo <b>${num(p.totalBox)} clases</b> en ${ANIO}. ${Math.round((p.clases / p.totalBox) * 1000) / 10 >= 1 ? `Tú pusiste el ${String(Math.round((p.clases / p.totalBox) * 1000) / 10).replace(".", ",")}%` : "Tú pusiste tu granito"}`]);
+  return `<section class="tarjeta"><h2 class="cur">Datos curiosos</h2><ul class="curiosos">${l.map(([e, t]) => `<li><span class="e">${e}</span><span>${t}</span></li>`).join("")}</ul></section>`;
+}
 const veces = (n) => `${n} ${n === 1 ? "vez" : "veces"}`;
 
 function tarjeta(p) {
@@ -92,6 +123,7 @@ function tarjeta(p) {
     <p class="hola">¡Hola, <strong>${esc(capital(p.nombre))}</strong>! Este ha sido tu ${ANIO}:</p>
     <div class="grande"><div class="num">${p.clases}</div><div class="eti">clases entrenadas</div></div>
     ${top}
+    ${p.alta ? `<div class="olympo"><div class="n">${num(diasDesde(p.alta))}</div><div class="t">días en Olympo (desde el ${fechaLarga(p.alta)})</div></div>` : ""}
     <div class="datos">
       <div class="dato"><div class="v">${p.racha} <small>${p.racha === 1 ? "día" : "días"}</small></div><div class="k">tu racha más larga seguidos</div></div>
       <div class="dato"><div class="v">${p.semanasSeguidas} <small>${p.semanasSeguidas === 1 ? "semana" : "semanas"}</small></div><div class="k">seguidas sin fallar</div></div>
@@ -103,7 +135,7 @@ function tarjeta(p) {
     <div class="barras">${p.meses.map((n) => `<div class="${n === max ? "top1" : ""}" style="height:${Math.max(4, (n / max) * 100)}%"></div>`).join("")}</div>
     <div class="letras">${MES.map((m) => `<span>${m}</span>`).join("")}</div>
     <p class="pie">Tu primera clase del año: ${fecha(p.primera)} · ${p.semanasConClase} semanas entrenando</p>
-  </section>`;
+  </section>${curiosos(p)}`;
 }
 
 document.getElementById("nombre").addEventListener("blur", (e) => { e.target.value = capital(e.target.value); });
