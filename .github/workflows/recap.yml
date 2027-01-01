@@ -1,6 +1,8 @@
 name: Recap del año (AimHarder)
 
 on:
+  schedule:
+    - cron: "47 * * * *"   # cada hora hasta terminar (luego se pueden borrar estas 2 líneas)
   workflow_dispatch:
     inputs:
       prueba:
