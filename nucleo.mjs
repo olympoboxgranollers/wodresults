@@ -51,6 +51,20 @@ export function crearAim({ base = "https://api.aimharder.com", fetchFn = fetch, 
         cursor = c.pagination.nextCursor;
       }
       return fuera;
+    },
+    // Como todas(), pero se para en cuanto un elemento cumple parar(elemento) (ese ya no se incluye).
+    // Sirve para leer un historial de lo más nuevo a lo más viejo y cortar al llegar a una fecha.
+    async hasta(ruta, parar) {
+      const fuera = [];
+      let cursor = "";
+      for (let i = 0; i < 200; i++) {
+        const sep = ruta.includes("?") ? "&" : "?";
+        const c = await pedir(`${ruta}${sep}cursor=${encodeURIComponent(cursor)}`, acceso);
+        for (const x of c.data || []) { if (parar(x)) return fuera; fuera.push(x); }
+        if (!c.pagination?.hasMore || !c.pagination?.nextCursor) break;
+        cursor = c.pagination.nextCursor;
+      }
+      return fuera;
     }
   };
 }

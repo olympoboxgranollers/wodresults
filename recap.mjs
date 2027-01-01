@@ -1,0 +1,144 @@
+// Resumen del año (recap) de cada atleta activo en AimHarder. Se ejecuta en GitHub Actions (ver .github/workflows/recap.yml).
+// Lee las reservas del año de cada cliente activo y guarda sus estadísticas en Firestore (colección recapAAAA).
+// La página recap.html las enseña cuando alguien escribe su nombre y apellido.
+//
+// - Cada resumen se guarda con una "llave" que sale del nombre (una huella, no el nombre): sin saber el nombre
+//   no se puede ver, y no hay ninguna lista de socios a la vista.
+// - Usa el mismo token de AimHarder que la sincronización (privado/aimharder) y nunca va a la vez que ella.
+// - Si se acaba el cupo de peticiones de AimHarder, se para y sigue en la siguiente ejecución.
+// - En el registro (público) nunca se escriben nombres ni emails: solo números.
+import { createHash } from "node:crypto";
+import { initializeApp, cert } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { crearAim, claseCuenta } from "./nucleo.mjs";
+
+const ANIO = Number(process.env.RECAP_ANIO) || new Date().getFullYear() - (new Date().getMonth() < 6 ? 1 : 0);   // en enero: el año que acaba de terminar
+const secreto = (n) => (process.env[n] || "").trim();
+const semilla = secreto("AIMHARDER_REFRESH_TOKEN");
+if (semilla) console.log(`::add-mask::${semilla}`);
+let cuenta;
+try { cuenta = JSON.parse(secreto("FIREBASE_SERVICE_ACCOUNT")); }
+catch { console.error("Falta o está mal el secreto FIREBASE_SERVICE_ACCOUNT."); process.exit(1); }
+initializeApp({ credential: cert(cuenta) });
+const db = getFirestore();
+const privadoAim = db.doc("privado/aimharder");
+const progreso = db.doc(`privado/recap${ANIO}`);
+const coleccion = `recap${ANIO}`;
+
+// ---------- Nombres y llaves ----------
+export const normal = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ ]/g, " ").replace(/\s+/g, " ").trim();
+export const llave = (t, anio = ANIO) => createHash("sha256").update(`olympo-recap|${anio}|${normal(t)}`).digest("hex").slice(0, 32);
+const capital = (t) => String(t || "").trim().toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
+
+// ---------- Estadísticas de un año a partir de sus reservas ----------
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const masVeces = (m) => [...m].sort((a, b) => b[1] - a[1])[0] || [null, 0];
+const diaMs = (d) => Date.parse(d + "T12:00:00Z");
+// Lunes de la semana de una fecha (para contar semanas seguidas)
+const lunes = (d) => { const t = new Date(diaMs(d)); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
+
+export function estadisticas(reservas, anio = ANIO) {
+  const validas = reservas.filter((b) => b.day?.startsWith(String(anio)) && !b.cancellation_date && b.state !== "waiting_list" && claseCuenta(b.class?.name));
+  if (!validas.length) return null;
+  validas.sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+  const dias = [...new Set(validas.map((b) => b.day))].sort();
+  // Racha de días seguidos
+  let racha = 1, r = 1, rachaHasta = dias[0];
+  for (let i = 1; i < dias.length; i++) {
+    r = diaMs(dias[i]) - diaMs(dias[i - 1]) === 864e5 ? r + 1 : 1;
+    if (r > racha) { racha = r; rachaHasta = dias[i]; }
+  }
+  // Semanas seguidas con al menos una clase
+  const semanas = [...new Set(dias.map(lunes))].sort();
+  let rachaSem = 1, s = 1;
+  for (let i = 1; i < semanas.length; i++) { s = diaMs(semanas[i]) - diaMs(semanas[i - 1]) === 7 * 864e5 ? s + 1 : 1; rachaSem = Math.max(rachaSem, s); }
+  const meses = Array(12).fill(0), porDia = new Map(), porHora = new Map(), porClase = new Map();
+  for (const b of validas) {
+    meses[+b.day.slice(5, 7) - 1]++;
+    const wd = new Date(diaMs(b.day)).getUTCDay();
+    porDia.set(wd, (porDia.get(wd) || 0) + 1);
+    if (b.time) porHora.set(b.time.slice(0, 5), (porHora.get(b.time.slice(0, 5)) || 0) + 1);
+    const nc = String(b.class?.name || "").trim().toUpperCase();
+    porClase.set(nc, (porClase.get(nc) || 0) + 1);
+  }
+  const mesTop = meses.indexOf(Math.max(...meses));
+  const [diaFav, diaFavN] = masVeces(porDia), [horaFav, horaFavN] = masVeces(porHora), [claseFav, claseFavN] = masVeces(porClase);
+  return {
+    clases: validas.length,
+    diasDistintos: dias.length,
+    racha, rachaHasta,
+    semanasSeguidas: rachaSem,
+    semanasConClase: semanas.length,
+    meses, mesTop: MESES[mesTop], mesTopClases: meses[mesTop],
+    diaFavorito: diaFav === null ? "" : DIAS[diaFav], diaFavoritoVeces: diaFavN,
+    horaFavorita: horaFav || "", horaFavoritaVeces: horaFavN,
+    claseFavorita: claseFav || "", claseFavoritaVeces: claseFavN,
+    primera: validas[0].day, ultima: validas[validas.length - 1].day,
+  };
+}
+
+async function principal() {
+  const prueba = process.env.PRUEBA === "true";
+  const priv = (await privadoAim.get()).data() || {};
+  const semillaHash = semilla ? createHash("sha256").update(semilla).digest("hex").slice(0, 16) : null;
+  const refresh = semilla && (!priv.refresh || priv.semillaHash !== semillaHash) ? semilla : priv.refresh;
+  if (!refresh) throw new Error("Falta el token de AimHarder.");
+  const aim = crearAim();
+  const t = await aim.renovar(refresh);
+  // El token cambia en cada uso: se guarda al momento (igual que la sincronización)
+  if (t.refresh) console.log(`::add-mask::${t.refresh}`);
+  const patch = { refresh: t.refresh, refreshCaduca: t.caduca, semillaHash, renovado: new Date().toISOString() };
+  for (let i = 0; i < 5; i++) {
+    try { await privadoAim.set(patch, { mergeFields: Object.keys(patch) }); break; }
+    catch (e) { if (i === 4) throw e; await new Promise((r) => setTimeout(r, 1500 * (i + 1))); }
+  }
+
+  const clientes = (await aim.todas("/clients")).filter((c) => !c.deactivation_date);
+  const prog = (await progreso.get()).data() || {};
+  const hechos = { ...(prog.hechos || {}) };   // id de cliente -> estadísticas (o null si no vino en el año)
+  const pendientes = clientes.filter((c) => !(String(c.id) in hechos));
+  console.log(`Año ${ANIO} · clientes activos: ${clientes.length} · ya hechos: ${clientes.length - pendientes.length} · por hacer: ${pendientes.length}`);
+
+  const corte = `${ANIO - 1}-11-01`;   // reservas hechas antes de esta fecha ya no pueden ser de este año
+  let leidos = 0, parado = false;
+  for (const c of pendientes) {
+    if (prueba && leidos >= 3) break;
+    try {
+      const rs = await aim.hasta(`/clients/${c.id}/booking-history?order=desc`, (b) => String(b.booking_date || b.day || "") < corte);
+      hechos[String(c.id)] = estadisticas(rs);
+      leidos++;
+      if (leidos % 20 === 0 && !prueba) await progreso.set({ hechos }, { merge: true });
+    } catch (e) {
+      if (e.sinCupo) { parado = true; break; }
+      console.log(`Aviso: no se ha podido leer un historial (${e.message}).`);
+    }
+  }
+  if (!prueba) await progreso.set({ hechos, actualizado: new Date().toISOString() }, { merge: true });
+
+  // ---------- Publicar: un documento por llave de nombre ----------
+  const activos = clientes.filter((c) => hechos[String(c.id)]);
+  const totales = activos.map((c) => hechos[String(c.id)].clases).sort((a, b) => b - a);
+  const docs = new Map();   // llave -> lista de resúmenes (varias personas si se llaman igual)
+  const pon = (texto, r) => { if (!normal(texto)) return; const k = llave(texto); const l = docs.get(k) || []; if (!l.includes(r)) l.push(r); docs.set(k, l); };
+  for (const c of activos) {
+    const e = hechos[String(c.id)];
+    const puesto = totales.indexOf(e.clases) + 1;
+    const r = { nombre: `${capital(c.name)}${c.first_surname ? " " + capital(c.first_surname).charAt(0) + "." : ""}`, ...e, puesto, de: totales.length, topPct: Math.max(1, Math.ceil((puesto / totales.length) * 100)) };
+    const n = normal(c.name), a1 = normal(c.first_surname), a2 = normal(c.second_surname);
+    pon(`${n} ${a1} ${a2}`, r);
+    pon(`${n} ${a1}`, r);
+    if (n.includes(" ")) pon(`${n.split(" ")[0]} ${a1}`, r);   // "José López" para "José María López"
+  }
+  if (prueba) { console.log(`(prueba) ${leidos} historiales leídos · se publicarían ${docs.size} llaves`); return; }
+  let lote = db.batch(), enLote = 0;
+  for (const [k, lista] of docs) {
+    lote.set(db.doc(`${coleccion}/${k}`), { anio: ANIO, personas: lista, actualizado: new Date().toISOString() });
+    if (++enLote === 400) { await lote.commit(); lote = db.batch(); enLote = 0; }
+  }
+  if (enLote) await lote.commit();
+  const faltan = clientes.filter((c) => !(String(c.id) in hechos)).length;
+  console.log(`Leídos ahora: ${leidos} · con clases en ${ANIO}: ${activos.length} · publicados: ${docs.size} · faltan: ${faltan}${parado ? " · parado por el cupo de AimHarder (sigue en la próxima ejecución)" : ""}`);
+}
+
+if (process.env.RECAP_SIN_EJECUTAR !== "true") principal().catch((e) => { console.error("✗ " + (e?.message || e)); process.exit(1); });
