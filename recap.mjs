@@ -120,7 +120,8 @@ async function principal() {
   const hechos = { ...(prog.hechos || {}) };   // id de cliente -> estadísticas (o null si no vino en el año)
   const altas = { ...(prog.altas || {}) };     // id de cliente -> fecha de alta (primera reserva si AimHarder no da la fecha)
   const hecho = (c) => { const h = hechos[String(c.id)]; return h === null || (h?.v === VERSION && (altaDe(c) || altas[String(c.id)])); };
-  const pendientes = clientes.filter((c) => !hecho(c));
+  // Primero los que aún no tienen recap; después, los que lo tienen de una versión anterior (para añadir los datos nuevos)
+  const pendientes = clientes.filter((c) => !hecho(c)).sort((a, b) => (String(a.id) in hechos) - (String(b.id) in hechos));
   // Solo nombres de campo (nunca valores) para saber de dónde sale la fecha de alta
   if (clientes[0]) console.log(`Campos de cliente: ${Object.keys(clientes[0]).join(", ")} · alta desde: ${CAMPOS_ALTA.find((k) => fechaDe(clientes[0][k])) || "primera reserva"}`);
   console.log(`Año ${ANIO} · clientes activos: ${clientes.length} · ya hechos: ${clientes.length - pendientes.length} · por hacer: ${pendientes.length}`);
@@ -150,7 +151,8 @@ async function principal() {
   if (!prueba) await progreso.set({ hechos, altas, actualizado: new Date().toISOString() }, { merge: true });
 
   // ---------- Publicar: un documento por llave de nombre ----------
-  const activos = clientes.filter((c) => hechos[String(c.id)]?.v === VERSION);
+  // Se publican todos los que ya tienen datos, aunque sean de la versión anterior (les faltarán solo los datos curiosos)
+  const activos = clientes.filter((c) => hechos[String(c.id)]);
   const totalBox = activos.reduce((s, c) => s + hechos[String(c.id)].clases, 0);
   const totales = activos.map((c) => hechos[String(c.id)].clases).sort((a, b) => b - a);
   const indice = [];        // para el desplegable del buscador: solo "Nombre A." y la llave
