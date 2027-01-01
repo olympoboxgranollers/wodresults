@@ -153,6 +153,7 @@ async function principal() {
   const activos = clientes.filter((c) => hechos[String(c.id)]?.v === VERSION);
   const totalBox = activos.reduce((s, c) => s + hechos[String(c.id)].clases, 0);
   const totales = activos.map((c) => hechos[String(c.id)].clases).sort((a, b) => b - a);
+  const indice = [];        // para el desplegable del buscador: solo "Nombre A." y la llave
   const docs = new Map();   // llave -> lista de resúmenes (varias personas si se llaman igual)
   const pon = (texto, r) => { if (!normal(texto)) return; const k = llave(texto); const l = docs.get(k) || []; if (!l.includes(r)) l.push(r); docs.set(k, l); };
   for (const c of activos) {
@@ -162,10 +163,16 @@ async function principal() {
       alta: altaDe(c) || altas[String(c.id)] || null, topPct: Math.max(1, Math.ceil((puesto / totales.length) * 100)) };
     const n = normal(c.name), a1 = normal(c.first_surname), a2 = normal(c.second_surname);
     pon(`${n} ${a1} ${a2}`, r);
+    indice.push({ n: r.nombre, a2: c.second_surname ? capital(c.second_surname).charAt(0) + "." : "", k: llave(`${n} ${a1} ${a2}`) });
     pon(`${n} ${a1}`, r);
     if (n.includes(" ")) pon(`${n.split(" ")[0]} ${a1}`, r);   // "José López" para "José María López"
   }
   if (prueba) { console.log(`(prueba) ${leidos} historiales leídos · se publicarían ${docs.size} llaves`); return; }
+  // Si dos se verían igual ("Laura G."), se añade la inicial del segundo apellido
+  const cuenta = new Map(); for (const x of indice) cuenta.set(x.n, (cuenta.get(x.n) || 0) + 1);
+  const lista = [...new Map(indice.map((x) => [x.k, { n: cuenta.get(x.n) > 1 && x.a2 ? `${x.n} ${x.a2}` : x.n, k: x.k }])).values()]
+    .sort((a, b) => a.n.localeCompare(b.n, "es"));
+  await db.doc(`${coleccion}/indice`).set({ anio: ANIO, lista, actualizado: new Date().toISOString() });
   let lote = db.batch(), enLote = 0;
   for (const [k, lista] of docs) {
     lote.set(db.doc(`${coleccion}/${k}`), { anio: ANIO, personas: lista, actualizado: new Date().toISOString() });

@@ -18,7 +18,14 @@
   .logo { display: block; width: 84px; margin: 0 auto; }
   html body h1 { font-family: var(--ol-display) !important; font-weight: 900 !important; font-style: italic; padding-right: .1em; font-size: 38px; line-height: 1; text-align: center; margin-top: 16px; background: var(--ol-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .sub { color: var(--suave); text-align: center; margin-top: 8px; font-size: 15px; }
-  form { display: flex; gap: 8px; margin-top: 24px; }
+  form { display: flex; gap: 8px; margin-top: 24px; position: relative; }
+  .sugerencias { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 5; list-style: none; margin: 0; padding: 6px; background: var(--ol-elev2); border: 1px solid var(--ol-borde-fuerte); border-radius: 16px; box-shadow: 0 14px 34px rgba(0,0,0,.5); max-height: 320px; overflow-y: auto; }
+  .sugerencias li { padding: 12px 14px; border-radius: 11px; font-size: 16px; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+  .sugerencias li::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ol-grad); flex: none; }
+  .sugerencias li.activa, .sugerencias li:hover { background: var(--ol-elev3); }
+  .sugerencias li b { color: var(--ol-magenta-texto); font-weight: 700; }
+  .sugerencias .nada { color: var(--suave); cursor: default; }
+  .sugerencias .nada::before { display: none; }
   form input { flex: 1; min-width: 0; font-size: 17px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--borde); background: var(--panel); color: var(--texto); }
   form input:focus { outline: none; border-color: var(--lila); }
   form button { border: 0; border-radius: 14px; padding: 0 20px; font-weight: 700; font-size: 16px; background: var(--ol-grad); color: #fff; }
@@ -59,10 +66,11 @@
 <main>
   <img class="logo" src="logo-400.png" alt="Olympo Box">
   <h1 id="titulo">Tu año en Olympo</h1>
-  <p class="sub">Escribe tu nombre y primer apellido, igual que en AimHarder.</p>
+  <p class="sub">Empieza a escribir tu nombre y elígete en la lista.</p>
   <form id="f" autocomplete="off">
     <input id="nombre" placeholder="Ej: Laura García" enterkeyhint="search" autocapitalize="words" required>
     <button>Ver</button>
+    <ul class="sugerencias" id="sug" hidden></ul>
   </form>
   <p class="aviso" id="aviso" hidden></p>
   <div id="res"></div>
@@ -142,27 +150,58 @@ document.getElementById("nombre").addEventListener("blur", (e) => { e.target.val
 // Cada palabra empieza en mayúscula mientras se escribe ("laura GARCÍA" → "Laura García")
 const titulo = (t) => t.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase());
 const campo = document.getElementById("nombre");
-campo.addEventListener("input", () => { const p = campo.selectionStart; campo.value = titulo(campo.value); campo.setSelectionRange(p, p); });
+campo.addEventListener("input", () => { const p = campo.selectionStart; campo.value = titulo(campo.value); campo.setSelectionRange(p, p); sugerir(); });
+
+// ---------- Desplegable: lista de nombres ("Laura G.") que publica el recap ----------
+let indice = [];
+getDoc(doc(db, `recap${ANIO}`, "indice")).then((s) => { indice = (s.exists() && s.data().lista) || []; if (document.activeElement === campo) sugerir(); }).catch(() => {});
+const sug = document.getElementById("sug");
+let opciones = [], activa = -1;
+function sugerir() {
+  const q = normal(campo.value);
+  if (q.length < 2 || !indice.length) { sug.hidden = true; opciones = []; return; }
+  const partes = q.split(" ");
+  opciones = indice.filter((x) => { const w = normal(x.n).split(" "); return partes.every((p) => w.some((y) => y.startsWith(p))); }).slice(0, 8);
+  activa = opciones.length ? 0 : -1;
+  sug.innerHTML = opciones.length
+    ? opciones.map((x, i) => `<li data-i="${i}" class="${i === activa ? "activa" : ""}">${esc(x.n)}</li>`).join("")
+    : `<li class="nada">No sale nadie con ese nombre</li>`;
+  sug.hidden = false;
+}
+function marcar(i) { activa = i; sug.querySelectorAll("li[data-i]").forEach((li) => li.classList.toggle("activa", +li.dataset.i === i)); }
+sug.addEventListener("pointerdown", (e) => { const li = e.target.closest("li[data-i]"); if (!li) return; e.preventDefault(); elegir(opciones[+li.dataset.i]); });
+campo.addEventListener("keydown", (e) => {
+  if (sug.hidden || !opciones.length) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); marcar((activa + 1) % opciones.length); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); marcar((activa - 1 + opciones.length) % opciones.length); }
+  else if (e.key === "Escape") sug.hidden = true;
+});
+campo.addEventListener("blur", () => setTimeout(() => (sug.hidden = true), 150));
+campo.addEventListener("focus", sugerir);
+function elegir(x) { campo.value = x.n; sug.hidden = true; opciones = []; mostrar(x.k); }
 
 const aviso = (t) => { const a = document.getElementById("aviso"); a.hidden = !t; a.textContent = t || ""; };
 document.getElementById("f").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const campo = document.getElementById("nombre");
+  // Con el desplegable abierto, Enter elige la opción marcada
+  if (!sug.hidden && opciones[activa]) return elegir(opciones[activa]);
   campo.value = capital(campo.value);
-  const texto = campo.value;
+  mostrar(await llave(campo.value));
+});
+async function mostrar(k) {
   const res = document.getElementById("res");
   res.innerHTML = ""; aviso("Buscando…");
   try {
-    const s = await getDoc(doc(db, `recap${ANIO}`, await llave(texto)));
-    if (!s.exists()) { aviso("No te encontramos 🤔 Prueba con tu nombre y tus dos apellidos, tal como sale en AimHarder."); return; }
+    const s = await getDoc(doc(db, `recap${ANIO}`, k));
+    if (!s.exists() || !s.data().personas) { aviso("No te encontramos 🤔 Empieza a escribir tu nombre y elígete en la lista."); return; }
     aviso("");
     res.innerHTML = s.data().personas.map(tarjeta).join("") + `<button class="otra" type="button">Buscar a otra persona</button>`;
-    res.querySelector(".otra").onclick = () => { res.innerHTML = ""; const i = document.getElementById("nombre"); i.value = ""; i.focus(); scrollTo({ top: 0, behavior: "smooth" }); };
+    res.querySelector(".otra").onclick = () => { res.innerHTML = ""; campo.value = ""; campo.focus(); scrollTo({ top: 0, behavior: "smooth" }); };
     document.activeElement?.blur();
   } catch (err) {
     aviso("No se ha podido cargar. Revisa la conexión y vuelve a probar.");
   }
-});
+}
 </script>
 </body>
 </html>
